@@ -42,14 +42,16 @@ namespace Deepspace
             style.AnimatePad = (pad, k, owned, progress) => Animate(pad, owned, progress);
         }
 
-        // Pad width (floor fraction) for n pads: look.Size, smaller when n of them wouldn't fit in a row.
-        static float SizeFor(Look look, int n) => Mathf.Min(look.Size, (.86f - Gap * (n - 1)) / Mathf.Max(1, n));
+        const int MostPads = 6;
+
+        // Pad width (floor fraction): the size that fits a full row of six, whatever the player count.
+        static float PadSize(Look look) => Mathf.Min(look.Size, (.86f - Gap * (MostPads - 1)) / MostPads);
 
         // A disc, square in floor pixels.
         static Rect PadRect(Look look, RectTransform floor, int k, int n)
         {
             float aspect = floor != null && floor.rect.height > 0 ? floor.rect.width / floor.rect.height : FloorDisplaySettings.Width / (float)FloorDisplaySettings.Height;
-            float size = SizeFor(look, n);
+            float size = PadSize(look);
             float height = size * aspect;
             float centerX = .5f - (n * size + (n - 1) * Gap) / 2 + k * (size + Gap) + size / 2;
             return new Rect(centerX - size / 2, look.CenterY - height / 2, size, height);

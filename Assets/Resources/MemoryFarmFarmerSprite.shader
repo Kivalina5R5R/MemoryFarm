@@ -5,6 +5,7 @@ Shader "Deepspace/MemoryFarmFarmerSprite"
         [NoScaleOffset] _MainTex("Art",2D)="white"{}
         [NoScaleOffset] _ShirtMask("Shirt mask",2D)="black"{}
         _ShirtColor("Shirt colour",Color)=(1,1,1,1)
+        _Opacity("Opacity",Range(0,1))=1
     }
     SubShader
     {
@@ -23,6 +24,7 @@ Shader "Deepspace/MemoryFarmFarmerSprite"
             TEXTURE2D(_ShirtMask); SAMPLER(sampler_ShirtMask);
             CBUFFER_START(UnityPerMaterial)
             half4 _ShirtColor;
+            half _Opacity;
             CBUFFER_END
             struct A { float4 position:POSITION; float2 uv:TEXCOORD0; };
             struct V { float4 position:SV_POSITION; float2 uv:TEXCOORD0; };
@@ -33,6 +35,8 @@ Shader "Deepspace/MemoryFarmFarmerSprite"
                 half mask=SAMPLE_TEXTURE2D(_ShirtMask,sampler_ShirtMask,i.uv).r;
                 // The shirt is drawn white, so multiplying gives the exact colour and keeps the ink lines black.
                 art.rgb*=lerp(half3(1,1,1),_ShirtColor.rgb,mask);
+                // Below 1 only for the floor minigame's drop shadows; farmers keep the default.
+                art.a*=_Opacity;
                 return art;
             }
             ENDHLSL

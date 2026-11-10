@@ -7,29 +7,27 @@ namespace Deepspace
 {
     // Draws the walking farmer onto the wall: a far-away camera renders the sprite into a see-through picture the size of the
     // whole wall, so a place on FarmerWalkPath is the same place on the wall picture. The farmer's shadow lies under that
-    // picture and the wall's foreground plants over it.
+    // picture and the barn's doors (MemoryFarmBarnInterior) over it.
     public sealed class MemoryFarmModelStage : MonoBehaviour
     {
         const int TextureWidth = 4096;
-        const float WallPictureWidth = 8192f, WallPictureHeight = 2160f;
         const float ShadowWidth = .62f, ShadowHeight = .1f, ShadowAlpha = .38f;
-        const float DoorwayShade = .25f;
-        const string ForegroundArt = "MemoryFarm/Background/BGWall_Foreground";
 
         static Texture2D shadowArt;
 
-        Camera camera;
+        Camera studioCamera;
         RenderTexture texture;
         RawImage display, shadow;
         Texture previous;
         Material previousMaterial, silhouette;
         GameObject studio, pair;
         FarmerWalkPath path;
-        float progress, wallHeight;
+        float progress, wallHeight, walkSeconds;
         MemoryFarmFarmerSprite spriteRig;
 
-        public void Show(string animalName, bool female, Color shirt, RectTransform window, FarmerWalkPath walkPath)
+        public void Show(string animalName, bool female, Color shirt, RectTransform window, FarmerWalkPath walkPath, float secondsToWalk)
         {
+            walkSeconds = secondsToWalk;
             Clear();
             if (window == null) return;
             display = window.GetComponent<RawImage>();
@@ -65,15 +63,15 @@ namespace Deepspace
             var cameraObject = new GameObject("Full Body Camera");
             cameraObject.transform.SetParent(studio.transform, false);
             cameraObject.transform.localPosition = new Vector3(0, 0, -10f);
-            camera = cameraObject.AddComponent<Camera>();
-            camera.enabled = false;
-            camera.orthographic = true;
-            camera.orthographicSize = 1f;
-            camera.nearClipPlane = .01f;
-            camera.farClipPlane = 30f;
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Color.clear;
-            camera.cullingMask = 1 << Visual3DFollower.WallLayer;
+            studioCamera = cameraObject.AddComponent<Camera>();
+            studioCamera.enabled = false;
+            studioCamera.orthographic = true;
+            studioCamera.orthographicSize = 1f;
+            studioCamera.nearClipPlane = .01f;
+            studioCamera.farClipPlane = 30f;
+            studioCamera.clearFlags = CameraClearFlags.SolidColor;
+            studioCamera.backgroundColor = Color.clear;
+            studioCamera.cullingMask = 1 << Visual3DFollower.WallLayer;
             var data = cameraObject.AddComponent<UniversalAdditionalCameraData>();
             data.renderShadows = false;
             data.renderPostProcessing = false;
@@ -81,12 +79,11 @@ namespace Deepspace
             int height = Mathf.Clamp(Mathf.RoundToInt(TextureWidth * wallHeight / Mathf.Max(1f, window.rect.width)), 256, 2160);
             texture = new RenderTexture(TextureWidth, height, 24, RenderTextureFormat.ARGB32) { name = "Memory Farm Full Body Window", antiAliasing = 1 };
             texture.Create();
-            camera.targetTexture = texture;
-            camera.aspect = (float)TextureWidth / height;
+            studioCamera.targetTexture = texture;
+            studioCamera.aspect = (float)TextureWidth / height;
             display.texture = texture;
 
             shadow = BuildShadow(window);
-            BuildForeground(window);
         }
 
         static RawImage BuildShadow(RectTransform window)
@@ -98,19 +95,6 @@ namespace Deepspace
             image.raycastTarget = false;
             rect.gameObject.SetActive(false);
             return image;
-        }
-
-        // The plants at the wall's bottom left, cut from the wall picture, so the farmer walks behind them.
-        static void BuildForeground(RectTransform window)
-        {
-            var art = Resources.Load<Texture2D>(ForegroundArt);
-            if (art == null) return;
-            var rect = UiThemeKit.Child((RectTransform)window.parent, "Wall Foreground");
-            rect.SetAsLastSibling();
-            UiThemeKit.Place(rect, 0f, 0f, art.width / WallPictureWidth, art.height / WallPictureHeight);
-            if (!rect.TryGetComponent(out RawImage image)) image = rect.gameObject.AddComponent<RawImage>();
-            image.texture = art;
-            image.raycastTarget = false;
         }
 
         // A soft dark oval, made in code.
@@ -147,27 +131,25 @@ namespace Deepspace
 
         void Render()
         {
-            if (camera == null || pair == null || spriteRig == null || path == null) return;
+            if (studioCamera == null || pair == null || spriteRig == null || path == null) return;
             Vector2 foot = path.FootAt(progress);
-            float height = path.HeightAt(progress);
-            float emerged = path.EmergedAt(progress);
+            float height = spriteRig.HeightOnWall;
 
-            // The camera sees two units of height, so a wall fraction is twice that in the studio. The art faces right
-            // and the walk heads left, so the farmer is mirrored.
-            float scale = height * 2f / MemoryFarmFarmerSprite.CardHeight;
-            pair.transform.localScale = new Vector3(-scale, scale, 1f);
-            pair.transform.localPosition = new Vector3((foot.x - .5f) * 2f * camera.aspect, (foot.y - .5f) * 2f, 0f);
-            spriteRig.Animate(progress);
+            // The camera sees two units of height, so a wall fraction is twice that in the studio, and the card is one unit
+            // tall. The art faces right, the way the walk heads.
+            float scale = height * 2f;
+            pair.transform.localScale = new Vector3(scale, scale, 1f);
+            pair.transform.localPosition = new Vector3((foot.x - .5f) * 2f * studioCamera.aspect, (foot.y - .5f) * 2f, 0f);
+            spriteRig.Animate(progress, walkSeconds);
 
-            float shade = Mathf.Lerp(DoorwayShade, 1f, emerged);
-            display.color = new Color(shade, shade, shade, emerged);
-            PlaceShadow(foot, height, emerged);
+            display.color = Color.white;
+            PlaceShadow(foot, height);
 
             var request = new UniversalRenderPipeline.SingleCameraRequest { destination = texture };
-            RenderPipeline.SubmitRenderRequest(camera, request);
+            RenderPipeline.SubmitRenderRequest(studioCamera, request);
         }
 
-        void PlaceShadow(Vector2 foot, float height, float emerged)
+        void PlaceShadow(Vector2 foot, float height)
         {
             if (shadow == null) return;
             var rect = shadow.rectTransform;
@@ -175,7 +157,7 @@ namespace Deepspace
             rect.anchorMin = rect.anchorMax = foot;
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = new Vector2(ShadowWidth * height, ShadowHeight * height) * wallHeight;
-            shadow.color = new Color(1f, 1f, 1f, ShadowAlpha * emerged);
+            shadow.color = new Color(1f, 1f, 1f, ShadowAlpha);
         }
 
         public void Clear()

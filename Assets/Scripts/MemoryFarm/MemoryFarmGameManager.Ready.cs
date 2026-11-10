@@ -208,8 +208,12 @@ namespace Deepspace
                     if (!PlayerPresent(i)) { participant[i] = false; droppedOut[i] = true; }
                 BeginPlaySession();
                 ReplayLog.Event("ready", 0f, 0f, null, ReplayLog.Data().Add("players", players.Count));
-                StartCountdown();
-                if (padsShown) stateTimer = Mathf.Max(stateTimer, afterPadsCountdownSeconds);   // no pads (no UWB): the usual 3-2-1
+                EnterBarn(() =>
+                {
+                    StartCountdown();
+                    // No pads (no UWB): the usual 3-2-1.
+                    if (padsShown) stateTimer = Mathf.Max(stateTimer, afterPadsCountdownSeconds);
+                });
             });
         }
 
@@ -218,6 +222,8 @@ namespace Deepspace
         [Tooltip("Editor with the mouse as P1: show the player pads and let the mouse pick.")]
         [SerializeField] bool playerSelectInEditor = true;
         PlayerPadSelect pads;
+        MemoryFarmBarnInterior barnInterior;
+        MemoryFarmSetScenery setScenery;
         bool padsShown;
         bool PadsActive => pads != null && pads.Active;
 
@@ -241,7 +247,13 @@ namespace Deepspace
                     Ground = Color.clear, WallGround = MemoryFarmTheme.Shade,
                     Plate = MemoryFarmTheme.Cream, Ink = MemoryFarmTheme.Cream, Accent = MemoryFarmTheme.Straw,
                     PadColor = PlayerColor,
+                    // บาส 2026-11-10: a finished load is one beat, so the pad vanishes 0.55 s later with its burst but no pop.
                     PadVanished = (pad, k) => { if (farmVfx != null) farmVfx.PadBurst(pad, PlayerColor(k)); },
+                    // Step to pick: the pad's note when a player steps onto it, Bounty Hunter's marimba climb while they
+                    // hold (PadHoldChime), and one marimba hit, the climb's top note, when the ring fills and the pad is theirs.
+                    // Someone else's climb is already playing: a second voice on top would clash, so this step is silent.
+                    PadStepped = k => { if (sfx != null && (padHoldChime == null || !padHoldChime.Busy)) sfx.Play(MemoryFarmSound.PadClaim, 0f, PadNotePitch(k)); },
+                    PadClaimed = k => { if (sfx != null) sfx.Play(MemoryFarmSound.PadDone); },
                     EffectPlaying = () => farmVfx != null && farmVfx.FloorPlaying,
                     StyleText = (t, heading, face) => MemoryFarmTheme.StyleText(t, heading, face == MemoryFarmTheme.Ink ? face : face, .22f, MemoryFarmTheme.WoodDark, heading ? 6 : 3),
                 };
@@ -250,6 +262,66 @@ namespace Deepspace
                 pads = PlayerPadSelect.Install(this, null, playArea, style);   // floor only
             }
             return pads;
+        }
+
+        // Pad k's claim note climbs the G major scale (the music's key): G A B D E G.
+        static readonly int[] PadNoteSemitones = { 0, 2, 4, 7, 9, 12 };
+        static float PadNotePitch(int pad) => Mathf.Pow(2f, PadNoteSemitones[pad % PadNoteSemitones.Length] / 12f);
+
+        // The barn's way in: an airy riser climbs with the camera's zoom, and the sparkle peaks as the white covers the wall
+        // (MemoryFarmBarnInterior: 3.2 s of road, the white rising over its last 0.8 s).
+        const float BarnSparkleDelay = 2.4f;
+        // A set's change of place: the sparkle peaks as its white (0.5 s rise) covers the wall.
+        const float SceneSparkleDelay = .1f;
+
+        void InstallBarnInterior()
+        {
+            var backdrop = WallUi != null ? WallUi.Find(BackdropName) : null;
+            var farmPicture = backdrop != null ? backdrop.GetComponent<RawImage>() : null;
+            var farmerPanel = centerDisplay != null ? centerDisplay.parent as RectTransform : null;
+            barnInterior = MemoryFarmBarnInterior.Install(gameObject, cutsceneArea, farmPicture, setAndSectionPanel, farmerPanel);
+            setScenery = MemoryFarmSetScenery.Install(gameObject, barnInterior, cutsceneArea);
+        }
+
+        bool SetSceneDue() => currentSection == 1 && setScenery != null && setScenery.ChangeDue(currentSet);
+
+        // Runs before the set's rule card, so the card already shows over the new place.
+        void StartSetSceneChange()
+        {
+            sceneJuice?.Clear();
+            if (farmVfx != null) farmVfx.Clear();
+            state = GameState.SceneChange;
+            ClearParadeViews();
+            HideQuestion();
+            SetStagePauseVisible(false);
+            SetSetAndSectionVisible(false);
+            if (sfx != null) { sfx.Play(MemoryFarmSound.Whoosh); sfx.Play(MemoryFarmSound.Sparkle, SceneSparkleDelay); }
+            // The scenery only marks itself arrived; Update starts the watch, so a dropped tag still pauses the game here.
+            sceneArrived = false;
+            setScenery.Play(currentSet, () => sceneArrived = true);
+        }
+
+        bool sceneArrived;
+
+        void UpdateSetSceneChange()
+        {
+            if (!sceneArrived) return;
+            sceneArrived = false;
+            StartWatch();
+        }
+
+        // The way into the barn, then arrived; straight to arrived when the barn could not be set up.
+        void EnterBarn(System.Action arrived)
+        {
+            if (barnInterior == null) { arrived(); return; }
+            if (sfx != null) { sfx.Play(MemoryFarmSound.BarnRoad); sfx.Play(MemoryFarmSound.Sparkle, BarnSparkleDelay); }
+            barnInterior.PlayEntrance(arrived);
+        }
+
+        void ShowFarmOutside()
+        {
+            if (setScenery != null) setScenery.Cancel();
+            if (barnInterior != null) barnInterior.ShowOutside();
         }
 
         void StartPlayerPads(int count, System.Action done)
@@ -291,6 +363,7 @@ namespace Deepspace
             {
                 if (!anyLost) return false;
                 signalPaused = true; pausedFor = 0f; resumeTimer = 0f;
+                if (sfx != null) sfx.Play(MemoryFarmSound.SignalLost);
                 ReplayLog.Event("signal_lost", 2f, 0f, Missing(), ReplayLog.Data().Add("state", state.ToString()).Add("set", currentSet).Add("question", currentSection));
             }
 
@@ -318,14 +391,15 @@ namespace Deepspace
             {
                 signalPaused = false;
                 HideReadyPanels();
+                if (sfx != null) sfx.Play(MemoryFarmSound.SignalBack);
                 ReplayLog.Event("signal_back", 0f, 2f, null, ReplayLog.Data().Add("pausedSeconds", pausedFor));
                 return false;
             }
 
             int left = Mathf.CeilToInt(Mathf.Max(0f, dropoutGiveUpSeconds - pausedFor));
             string status = allBack ? Mathf.Clamp(Mathf.CeilToInt(ResumeCountdownSeconds - resumeTimer), 1, 3).ToString() : MissingNames();
-            string hint = allBack ? "กลับมาครบแล้ว เล่นต่อ" : $"กลับเข้าพื้นที่ภายใน {left} วิ ไม่งั้นเกมจะเล่นต่อโดยไม่มีผู้เล่นที่หลุด";
-            ShowReadyPanels(allBack ? "พร้อมเล่นต่อ" : "ผู้เล่นหลุด", status, hint, readyPresent, droppedOut);
+            string hint = allBack ? "Everyone's back. Resuming" : $"Get back on the floor within {left}s, or the game goes on without the missing players";
+            ShowReadyPanels(allBack ? "Ready to resume" : "Player lost", status, hint, readyPresent, droppedOut);
             return true;
         }
 
@@ -340,7 +414,7 @@ namespace Deepspace
         {
             var text = "";
             foreach (int i in Missing()) text += (text.Length > 0 ? "  " : "") + "P" + (i + 1);
-            return text.Length > 0 ? text + " หลุด" : "";
+            return text.Length > 0 ? text + " lost" : "";
         }
     }
 }

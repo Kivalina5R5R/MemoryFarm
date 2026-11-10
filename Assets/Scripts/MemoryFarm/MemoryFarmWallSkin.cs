@@ -23,23 +23,27 @@ namespace Deepspace
         // Slices in texture pixels: x is the left and right edges, y the top and bottom. Kept outside the stretching middle.
         static readonly Dictionary<string, Vector2> Slices = new()
         {
-            { "board", new Vector2(120, 120) }, { "ribbon", new Vector2(90, 90) }, { "plank", new Vector2(135, 30) },
-            { "straw", new Vector2(135, 135) }, { "rail", new Vector2(115, 115) }, { "fill", new Vector2(90, 90) },
-            { "tag", new Vector2(150, 150) },
+            { "board", new Vector2(60, 60) }, { "ribbon", new Vector2(80, 45) }, { "plank", new Vector2(75, 70) },
+            { "straw", new Vector2(60, 60) }, { "rail", new Vector2(92, 88) }, { "fill", new Vector2(68, 64) },
+            { "tag", new Vector2(70, 70) }, { "floor_sign", new Vector2(70, 70) },
         };
 
         static readonly Dictionary<string, Look> Plates = new()
         {
-            { "Question board", new Look("board", 1.7f) }, { "Set clear poster", new Look("board", 1.2f) },
+            { "Question board", new Look("board", 1.2f) }, { "Set clear poster", new Look("board", 1.2f) },
             { "Result poster", new Look("board", 1.2f) }, { "Sign", new Look("board", 1.2f) },
-            { "Set ribbon", new Look("ribbon", 1.67f) }, { "Set clear ribbon", new Look("ribbon", 1.67f) },
-            { "Progress plank", new Look("plank", 1.17f) }, { "Result title plank", new Look("plank", 1f) },
-            { "Answer sign", new Look("straw", 2.6f) }, { "Tag", new Look("tag", 2.5f) },
+            { "Rule poster", new Look("board", 1.2f) }, { "Minigame poster", new Look("board", 1.2f) },
+            { "Set ribbon", new Look("ribbon", 1f) }, { "Set clear ribbon", new Look("ribbon", 1f) },
+            { "Rule ribbon", new Look("ribbon", 1f) }, { "Minigame ribbon", new Look("ribbon", 1f) },
+            { "Result title plank", new Look("plank", .8f) },
+            { "Answer sign", new Look("straw", 1.2f) }, { "Tag", new Look("tag", 1.5f) },
         };
 
-        const float TimerPixelsPerUnit = 4.4f;
-        // The rail picture's frame on the wall (115 texture px / 4.4); the gauge fits inside it.
-        const float TimerInset = 26f;
+        const float TimerPixelsPerUnit = 1.2f;
+        // The rail picture's outline on the wall; the gauge fits inside it.
+        const float TimerInset = 13f;
+        const string FloorSignPiece = "floor_sign";
+        const float FloorSignPixelsPerUnit = 1.2f;
 
         readonly Dictionary<string, Sprite> sprites = new();
 
@@ -55,6 +59,23 @@ namespace Deepspace
             }
         }
 
+        // One plate built after start-up (the rule card, the minigame), found in Plates by its name.
+        public void DressPlate(Transform plate, float wallHeight)
+        {
+            if (plate != null && Plates.TryGetValue(plate.name, out var look)) DressPlate(plate, look, wallHeight / WallDesignHeight);
+        }
+
+        // A sign on the floor. It keeps the colour its flat fill had, as a tint on the drawing.
+        public void DressFloorSign(Transform plate, float floorUnit)
+        {
+            var frame = plate != null ? ChildImage(plate, "Frame") : null;
+            var fill = plate != null ? ChildImage(plate, "Fill") : null;
+            var sprite = SlicedSprite(FloorSignPiece);
+            if (frame == null || sprite == null) return;
+            Show(frame, sprite, FloorSignPixelsPerUnit / floorUnit, fill != null ? fill.color : Color.white);
+            HideFlatLayers(plate);
+        }
+
         // Timer rail and its gauge. The gauge keeps being tinted by the game.
         public void DressTimer(Image rail, Image gauge, float wallHeight)
         {
@@ -66,15 +87,6 @@ namespace Deepspace
             var sliding = rail.transform.Find("Sliding Area") as RectTransform;
             if (sliding != null) UiThemeKit.Stretch(sliding, TimerInset * u);
             if (gauge != null && gaugeSprite != null) Show(gauge, gaugeSprite, TimerPixelsPerUnit / u, gauge.color);
-        }
-
-        // Parade progress seeds: a white seed the game tints.
-        public void DressMarkers(IEnumerable<RawImage> markers)
-        {
-            var seed = Resources.Load<Texture2D>(ArtFolder + "seed");
-            if (seed == null) return;
-            foreach (var marker in markers)
-                if (marker != null) marker.texture = seed;
         }
 
         void DressPlate(Transform plate, Look look, float u)

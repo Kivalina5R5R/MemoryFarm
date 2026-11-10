@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 086d947cc79d48a69f25db4ee0d13f93, type: 3}
+  m_Name: AnswerArt
+  m_EditorClassIdentifier: 
+  pictures:
+  - {fileID: 2800000, guid: c78a2cd8011c402787aedd87813ce1e9, type: 3}
+  - {fileID: 2800000, guid: 6999b716f4124c7e8d0b34c092064aa1, type: 3}
+  - {fileID: 2800000, guid: 9f718d2b103b441585ca8bdb6660e479, type: 3}
+  - {fileID: 2800000, guid: 54839b39aba44249a8fd1e1d4d99c515, type: 3}
+  - {fileID: 2800000, guid: 1565bfd84b0542e68ed173ad50d2c3fc, type: 3}
+  - {fileID: 2800000, guid: 37c44d2c30f34cada9a2acf832d01dfd, type: 3}
+  - {fileID: 2800000, guid: f7a17e461719414cbbf7b5b93abaae59, type: 3}
+  - {fileID: 2800000, guid: 120d44ceac2b457ea170dfe6229931db, type: 3}
+  - {fileID: 2800000, guid: c681606f81de49cbad9e2275bcc45ae6, type: 3}
+  - {fileID: 2800000, guid: 997f85aada274e78a483fcaa671a38d0, type: 3}
+  - {fileID: 2800000, guid: 33fa3e0acdea4420a57e0b7a458a6693, type: 3}
+  farmerPrefab: {fileID: 0}
+  music: {fileID: 0}

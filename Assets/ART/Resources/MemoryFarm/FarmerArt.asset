@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 086d947cc79d48a69f25db4ee0d13f93, type: 3}
+  m_Name: FarmerArt
+  m_EditorClassIdentifier: 
+  pictures:
+  - {fileID: 2800000, guid: 05fec7fdaedd48b495af1ea6092a3e89, type: 3}
+  - {fileID: 2800000, guid: fba0c10178ad4e2e95678e643d053cd4, type: 3}
+  - {fileID: 2800000, guid: ed1803a268cf429c82a9db4f24ba5f24, type: 3}
+  - {fileID: 2800000, guid: 028fb08060364172ab182d8b4d6b4f65, type: 3}
+  - {fileID: 2800000, guid: b8e4d6c6b71f49f79cf65afa2073aca3, type: 3}
+  - {fileID: 2800000, guid: aebf1ff2f12145239a585d3ec5048012, type: 3}
+  - {fileID: 2800000, guid: 9d45f53578784915b104c8a6c3c3380f, type: 3}
+  - {fileID: 2800000, guid: e1b966478dd44d7c9fb841aafedb0c9f, type: 3}
+  - {fileID: 2800000, guid: 820f028f0a534396ada519c4ef2fb631, type: 3}
+  - {fileID: 2800000, guid: 13b237c293114465b698a317e76278d2, type: 3}
+  - {fileID: 2800000, guid: 4fe59bacb67e467fa9130aa4dbd5a310, type: 3}
+  - {fileID: 2800000, guid: 7e11b1434c414ce19a24cda55289a78e, type: 3}
+  - {fileID: 2800000, guid: febe9d40128a4b4891b7e37cf1b2bbb8, type: 3}
+  - {fileID: 2800000, guid: 2300b953022349b7b89f00e62a35db66, type: 3}
+  - {fileID: 2800000, guid: 7cfb1f903ae24cb1a62f75bf619ce5c4, type: 3}
+  - {fileID: 2800000, guid: 4ec1becb4cb1495c8fb38dce41ed2f2b, type: 3}
+  - {fileID: 2800000, guid: ce94235502a8433d937d03588029bc98, type: 3}
+  - {fileID: 2800000, guid: c3de374be535464d90f4ba721fb49771, type: 3}
+  - {fileID: 2800000, guid: 2e8ed498cb6945469bbefbe922a636c7, type: 3}
+  - {fileID: 2800000, guid: c970f0b2dcc84bd9a6af30db97d131b9, type: 3}
+  - {fileID: 2800000, guid: bee170c3708042fdabacee87f7b3aebc, type: 3}
+  - {fileID: 2800000, guid: e82907d25523487aac1433a0be54345e, type: 3}
+  - {fileID: 2800000, guid: 97b3e4e2572f4152ba8a5e2811dc529a, type: 3}
+  - {fileID: 2800000, guid: 8dad2b6686b54141a05a218828ec3f64, type: 3}
+  - {fileID: 2800000, guid: d3af891407b9468fad464fc8504806ba, type: 3}
+  - {fileID: 2800000, guid: edc7e2b753294842a672feffc8d1b011, type: 3}
+  - {fileID: 2800000, guid: 9b1ddec8bccd494ca4efed70e138ff34, type: 3}
+  - {fileID: 2800000, guid: c4816255651d45fcb6159846500f2ac0, type: 3}
+  - {fileID: 2800000, guid: 0d3197032724434c82ee798f7b16ccf9, type: 3}
+  - {fileID: 2800000, guid: 8250d8d34abd4648990e5ec8071537f4, type: 3}
+  - {fileID: 2800000, guid: 2ae71dd3790f4954a697235bedd6ae2b, type: 3}
+  - {fileID: 2800000, guid: 416b00907acb4395bb4eb6b21fc5949a, type: 3}
+  - {fileID: 2800000, guid: 7bfc9df00e754157a1cc14a09c566381, type: 3}
+  - {fileID: 2800000, guid: c59567e743c34eddb5e099aadc9eca7d, type: 3}
+  - {fileID: 2800000, guid: 2567ada33af6434fad08da8c5b6d7afe, type: 3}
+  - {fileID: 2800000, guid: 78d1fe326a6d4a9fbf0cb9099088c8db, type: 3}
+  - {fileID: 2800000, guid: aeedadf08d1940e1913264796bc4eb55, type: 3}
+  - {fileID: 2800000, guid: 3d80dd6126934302937d8660423bf045, type: 3}
+  - {fileID: 2800000, guid: 47df1003bf294d03ac511b97eaa77e58, type: 3}
+  - {fileID: 2800000, guid: 1e89d1dd97fa4dc6baf70c71539ea746, type: 3}
+  farmerPrefab: {fileID: 7310000000000000003, guid: b2c5d124bdd9458ea232a912e882e556, type: 3}
+  music: {fileID: 8300000, guid: 7938d1a303428b14eba692c92fe6a4dc, type: 3}

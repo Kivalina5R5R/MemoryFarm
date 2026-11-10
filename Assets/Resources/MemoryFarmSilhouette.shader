@@ -5,6 +5,7 @@ Shader "Deepspace/MemoryFarmSilhouette"
         [PerRendererData] _MainTex("Models",2D)="black"{}
         _Color("Tint",Color)=(1,1,1,1)
         _Width("Outline pixels",Range(1,6))=2
+        _OutlineColor("Outline colour",Color)=(.08,.06,.05,1)
         _StencilComp("Stencil comparison",Float)=8
         _Stencil("Stencil ID",Float)=0
         _StencilOp("Stencil operation",Float)=0
@@ -28,7 +29,7 @@ Shader "Deepspace/MemoryFarmSilhouette"
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
             sampler2D _MainTex;
-            float4 _MainTex_TexelSize,_Color,_ClipRect;
+            float4 _MainTex_TexelSize,_Color,_OutlineColor,_ClipRect;
             float _Width;
             struct A { float4 position:POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
             struct V { float4 position:SV_POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; float4 local:TEXCOORD1; };
@@ -49,9 +50,7 @@ Shader "Deepspace/MemoryFarmSilhouette"
                 float edge=saturate(mask-source.a);
                 // Transparent outside the models, so the parade walks in front of the wall's farm backdrop (was opaque black).
                 float alpha=saturate(max(source.a,edge));
-                float4 col=float4((source.rgb*source.a+edge*.88)/max(alpha,.0001),alpha)*i.color;
-                // Soft left/right edges: farmers fade in and out of the window instead of being cut off.
-                col.a*=smoothstep(0,.07,i.uv.x)*smoothstep(1,.93,i.uv.x);
+                float4 col=float4((source.rgb*source.a+edge*_OutlineColor.rgb)/max(alpha,.0001),alpha)*i.color;
                 #ifdef UNITY_UI_CLIP_RECT
                 col.a*=UnityGet2DClipping(i.local.xy,_ClipRect);
                 #endif

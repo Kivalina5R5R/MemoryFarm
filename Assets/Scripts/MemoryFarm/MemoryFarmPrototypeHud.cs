@@ -8,6 +8,14 @@ namespace Deepspace
     [DisallowMultipleComponent]
     public sealed class MemoryFarmPrototypeHud : MonoBehaviour
     {
+        // The row of tags along the top of the wall, as fractions of the wall. Six tags fill it; fewer stay the same size, centred.
+        // Six tags span .08 to .92, just inside the barn doors.
+        const float StripBottom = .80f, StripTop = .992f;
+        const float TagWidth = .125f, TagPitch = .143f;
+        const float WallDesignHeight = 2160f;
+        // Inside one tag. The score takes the whole width until the reveal, then moves over for the verdict.
+        const float ScoreLeft = .08f, ScoreBottom = .06f, ScoreTop = .62f, ScoreRight = .92f, ScoreRightWithVerdict = .42f;
+
         [SerializeField] RectTransform scoreStrip;
         [SerializeField] TMP_Text floorWatch, answerInstruction;
         [SerializeField] RectTransform[] tags = new RectTransform[6];
@@ -102,35 +110,57 @@ namespace Deepspace
             }
         }
 
+        // Moves the tags to one short row along the top of the wall. Runs after Build or Bind, over baked tags too.
+        public void LayOutScoresAlongTop(float wallHeight)
+        {
+            if (scoreStrip == null) return;
+            float u = wallHeight / WallDesignHeight;
+            UiThemeKit.Place(scoreStrip, 0, StripBottom, 1, StripTop);
+            for (int i = 0; i < tags.Length; i++)
+            {
+                if (tagBands[i] != null) UiThemeKit.Place(tagBands[i].rect, .06f, .63f, .94f, .91f);
+                PlaceTagText(tagNames[i], .10f, .64f, .90f, .90f, 88 * u);
+                PlaceTagText(tagScores[i], ScoreLeft, ScoreBottom, ScoreRight, ScoreTop, 190 * u);
+                PlaceTagText(tagVerdicts[i], ScoreRightWithVerdict, .08f, .94f, .60f, 100 * u);
+            }
+        }
+
+        static void PlaceTagText(TMP_Text text, float left, float bottom, float right, float top, float size)
+        {
+            if (text == null) return;
+            UiThemeKit.Place(text.rectTransform, left, bottom, right, top);
+            UiThemeKit.Size(text, size, .5f);
+        }
+
         // count lays out the tags.
-        public void ShowState(string phase, string answer, int count)
+        public void ShowState(string phase, int count)
         {
             if (scoreStrip == null || floorWatch == null) return;
             bool question = phase == "Question";
             reveal = phase == "Reveal";
-            // The answer sign is for the reveal only: while answering, the timer bar and the floor signs say it all.
+            // The baked answer sign stays hidden: the question board shows the answer now (MemoryFarmAnswerBoard).
             if (answerInstruction != null)
             {
-                answerInstruction.gameObject.SetActive(reveal);
-                answerInstruction.text = $"ANSWER: {answer}";
-                answerInstruction.color = MemoryFarmTheme.Cream;
+                answerInstruction.gameObject.SetActive(false);
                 UiThemeKit.Sync(answerPlate, answerInstruction);
-                if (answerPlate != null && answerPlate.fill != null) answerPlate.fill.color = MemoryFarmTheme.Grass;
-                // Dressed in a picture (MemoryFarmWallSkin) the flat fill is off, so the reveal's green tints the picture instead.
-                if (answerPlate != null && answerPlate.fill != null && !answerPlate.fill.enabled) answerPlate.frame.color = MemoryFarmTheme.Grass;
             }
             scoreStrip.gameObject.SetActive(question || reveal);
             floorWatch.gameObject.SetActive(phase == "Watch");
             UiThemeKit.Sync(watchPlate, floorWatch);
             count = Mathf.Clamp(count, 1, 6);
-            // Tags share the strip evenly; a few players get wider tags, capped so two players do not stretch edge to edge.
-            float width = Mathf.Min(1f / count, .2f), start = .5f - width * count * .5f;
+            // Whatever the player count, the row as a whole stays centred on the wall.
+            float rowWidth = TagPitch * (count - 1) + TagWidth, start = .5f - rowWidth * .5f;
+            float scoreRight = reveal ? ScoreRightWithVerdict : ScoreRight;
             for (int i = 0; i < tags.Length; i++)
             {
                 if (tags[i] == null) continue;
                 bool active = i < count;
                 tags[i].gameObject.SetActive(active);
-                if (active) UiThemeKit.Place(tags[i], start + width * i, 0, start + width * (i + 1), 1);
+                if (!active) continue;
+                float left = start + TagPitch * i;
+                UiThemeKit.Place(tags[i], left, 0, left + TagWidth, 1);
+                // Only the anchor: UiThemeKit.Place would also reset the scale that the score punch animates.
+                if (tagScores[i] != null) tagScores[i].rectTransform.anchorMax = new Vector2(scoreRight, ScoreTop);
             }
         }
 
@@ -170,7 +200,9 @@ namespace Deepspace
                 if (tagScores[i] != null) tagScores[i].transform.localScale = Vector3.one * UiThemeKit.Punch(punchAge[i], .3f);
                 float flash = Mathf.Clamp01(1 - punchAge[i] / .4f);
                 bool lead = top > 0 && shownScores[i] == top;
-                if (plate.trim != null) { plate.trim.enabled = lead; plate.trim.color = Color.Lerp(MemoryFarmTheme.StrawDeep, MemoryFarmTheme.Straw, pulse); }
+                // A drawn tag hides its flat fill and trim (MemoryFarmWallSkin), so only a flat tag lights its trim; the glow marks a drawn leader.
+                bool flatTag = plate.fill == null || plate.fill.enabled;
+                if (plate.trim != null) { plate.trim.enabled = lead && flatTag; plate.trim.color = Color.Lerp(MemoryFarmTheme.StrawDeep, MemoryFarmTheme.Straw, pulse); }
                 if (plate.glow != null) plate.glow.color = UiThemeKit.Alpha(MemoryFarmTheme.Straw, Mathf.Max(lead ? .2f + .3f * pulse : 0, flash * .8f));
                 if (plate.fill != null) plate.fill.color = Color.Lerp(MemoryFarmTheme.Cream, MemoryFarmTheme.Straw, flash * .6f);
             }

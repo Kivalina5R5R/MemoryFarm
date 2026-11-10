@@ -8,6 +8,13 @@ namespace Deepspace
     public sealed class ArtCatalog : ScriptableObject
     {
         [SerializeField] private Texture2D[] pictures;
+        [Tooltip("The prefab these pictures are dressed onto. Only the farmers' catalog has one.")]
+        [SerializeField] private MemoryFarmFarmerSprite farmerPrefab;
+        [Tooltip("The background music. Only the farmers' catalog has one.")]
+        [SerializeField] private AudioClip music;
+
+        public MemoryFarmFarmerSprite FarmerPrefab => farmerPrefab;
+        public AudioClip Music => music;
 
         public Texture2D Find(string pictureName)
         {

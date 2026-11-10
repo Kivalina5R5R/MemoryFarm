@@ -43,6 +43,8 @@ namespace Deepspace
             public Action<RectTransform, int, bool, float> AnimatePad;   // every frame: pad k's root, owned, hold 0..1
             public Sprite CursorRing;                            // replaces the code-drawn ring (and hides the dot)
             public Action<RectTransform, int> PadVanished;       // pad k's root, at the moment it has shrunk to nothing
+            public Action<int> PadStepped;                       // pad k: a player without a pad started holding it
+            public Action<int> PadClaimed;                       // pad k: a player's hold finished and the pad is theirs
             public Func<bool> EffectPlaying;                     // the screen stays up while this is true after the last pad
         }
 
@@ -51,6 +53,33 @@ namespace Deepspace
         // Everyone has a pad: the last pads are going away and nobody new can join.
         public bool Finishing { get; private set; }
         public int Count { get; private set; }
+
+        // How far the furthest-along hold has come, 0..1, among players still holding a free pad; 0 when nobody is.
+        public float HoldProgress
+        {
+            get
+            {
+                if (!Active || Finishing) return 0f;
+                float best = 0f;
+                for (int z = 0; z < Count; z++)
+                    if (holdPad[z] >= 0) best = Mathf.Max(best, hold[z] / HoldSeconds);
+                return Mathf.Clamp01(best);
+            }
+        }
+
+        // The pad of the furthest-along hold (the one HoldProgress reads), or -1 when nobody is holding.
+        public int HoldLeadPad
+        {
+            get
+            {
+                if (!Active || Finishing) return -1;
+                int lead = -1;
+                float best = -1f;
+                for (int z = 0; z < Count; z++)
+                    if (holdPad[z] >= 0 && hold[z] > best) { best = hold[z]; lead = holdPad[z]; }
+                return lead;
+            }
+        }
 
         const float StandingScale = 1.04f, PressSmoothing = 18f, StepOnPunch = .18f;
         const float OutroPeakScale = 1.3f, OutroGrowSeconds = .2f, OutroShrinkSeconds = .35f, OutroSeconds = OutroGrowSeconds + OutroShrinkSeconds, NoOutro = -1f;
@@ -128,10 +157,11 @@ namespace Deepspace
                 if (playerPad[z] >= 0) { hold[z] = 0; holdPad[z] = -1; continue; }
                 int pad = PadAt(at.Value);
                 if (pad < 0 || padOwner[pad] >= 0) { hold[z] = 0; holdPad[z] = -1; continue; }
-                if (holdPad[z] != pad) { holdPad[z] = pad; hold[z] = 0; punch[pad] = 0; }
+                if (holdPad[z] != pad) { holdPad[z] = pad; hold[z] = 0; punch[pad] = 0; style.PadStepped?.Invoke(pad); }
                 hold[z] += dt;
                 if (hold[z] < HoldSeconds) continue;
                 padOwner[pad] = z; playerPad[z] = pad; hold[z] = 0; punch[pad] = 0; outro[pad] = 0;
+                style.PadClaimed?.Invoke(pad);
             }
             // Only who is on the floor now counts, so someone who walked off before picking cannot hold everyone else up.
             bool anyone = false, everyone = true;

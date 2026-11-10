@@ -14,7 +14,6 @@ namespace Fortal.Display
         [SerializeField] private Camera kioskCamera;
         [SerializeField] private Canvas[] kioskCanvases;
         [SerializeField] private Vector2Int kioskDisplayResolution = new Vector2Int(1080, 1920);
-        [SerializeField] private string kioskMonitorName = "";
 
         [Header("Display 2 - Wall")]
         [SerializeField] private Camera sideCamera;
@@ -286,7 +285,7 @@ namespace Fortal.Display
         {
             if (UnityEngine.Display.displays.Length < 2)
             {
-                Debug.LogWarning("[DisplayManager] ระบบปฏิบัติการรายงานจอเพียง 1 จอ", this);
+                Debug.LogWarning("[DisplayManager] The OS reports only 1 display", this);
                 return;
             }
 

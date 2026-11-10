@@ -43,8 +43,8 @@ namespace Deepspace
         bool FinalSet => currentSet == finalSet;
         int ScoreMultiplier => FinalSet ? Mathf.Max(1, finalScoreMultiplier) : 1;
         string RuleTitle(int set) => set == doubleQuestionSet ? "DOUBLE QUESTION" : set == finalSet ? $"FINAL ROUND ×{Mathf.Max(1, finalScoreMultiplier)}" : null;
-        string RuleLine(int set) => set == doubleQuestionSet ? "ขบวนเดินครั้งเดียว แต่ถาม 2 ข้อติดกัน · จำให้ครบทั้งขบวน"
-            : $"คะแนน ×{Mathf.Max(1, finalScoreMultiplier)} · บางขบวนจะเดินซ้ำโดยขาดไป 1 คน ใครหายไป?";
+        string RuleLine(int set) => set == doubleQuestionSet ? "The parade walks once, then 2 questions in a row · Remember the whole parade"
+            : $"Points ×{Mathf.Max(1, finalScoreMultiplier)} · Some parades walk again with 1 farmer missing. Who's gone?";
 
         void ResetOptionC()
         {
@@ -74,6 +74,8 @@ namespace Deepspace
             SetStagePauseVisible(false);
             SetSetAndSectionVisible(false);
             ShowRuleUi(true);
+            if (sfx != null) sfx.Play(MemoryFarmSound.Rule);
+            if (music != null) music.Duck(1f);
             ReplayLog.Event("rule_card", 0, 4, null, ReplayLog.Data().Add("set", currentSet).Add("rule", RuleTitle(currentSet)).Add("scores", ReplayScores()));
         }
 
@@ -96,12 +98,12 @@ namespace Deepspace
                 missingIndex = Random.Range(0, parade.Count);
                 // Nobody else may look like the missing farmer, or "who is missing?" has two right answers.
                 for (int guard = 0; guard < 60 && LookTaken(parade, missingIndex); guard++)
-                    parade[missingIndex] = new ParadeItem { Farmer = Random.Range(0, farmerTypes.Length), Animal = Random.Range(0, animalTypes.Length), Female = Random.value < .5f };
+                    parade[missingIndex] = new ParadeItem { Farmer = Random.Range(0, farmerTypes.Length), Held = Random.Range(0, HeldTypes.Length), Female = Random.value < .5f };
             }
             fullParade.Clear(); fullParade.AddRange(parade);
         }
 
-        static bool SameLook(ParadeItem a, ParadeItem b) => a.Farmer == b.Farmer && a.Animal == b.Animal;
+        static bool SameLook(ParadeItem a, ParadeItem b) => a.Farmer == b.Farmer && a.Held == b.Held;
         static bool LookTaken(List<ParadeItem> list, int index)
         {
             for (int i = 0; i < list.Count; i++) if (i != index && SameLook(list[i], list[index])) return true;
@@ -119,7 +121,7 @@ namespace Deepspace
             for (int i = 0; i < parade.Count; i++) walkPaces.Add(rewalkSeconds);
             walkingIndex = 0; walkTimer = 0f;
             ClearParadeViews();
-            SetupSectionMarkers();
+            if (sfx != null) sfx.Play(MemoryFarmSound.Whoosh);
             ShowCurrentFarmer();
             ReplayLog.Event("missing_rewalk", 0, 0, null, ReplayLog.Data().Add("set", currentSet).Add("question", currentSection).Add("farmers", fullParade.Count).Add("missing", missingIndex + 1));
             if (cutsceneArea != null) sceneJuice?.Reward(cutsceneArea.rect.center + Vector2.up * cutsceneArea.rect.height * .2f, "WHO IS MISSING?", MemoryFarmTheme.Straw, true);
@@ -142,7 +144,7 @@ namespace Deepspace
             return kind;
         }
 
-        string LookName(ParadeItem p) => $"{farmerTypes[p.Farmer].Name}\n{animalTypes[p.Animal].Name}";
+        string LookName(ParadeItem p) => $"{farmerTypes[p.Farmer].Name}\n{HeldTypes[p.Held].Name}";
 
         void MakeMissingQuestion()
         {
@@ -154,13 +156,24 @@ namespace Deepspace
             foreach (int i in order) { if (options.Count >= n) break; if (!options.Exists(o => SameLook(o, fullParade[i]))) options.Add(fullParade[i]); }
             for (int guard = 0; options.Count < n && guard < 200; guard++)
             {
-                var extra = new ParadeItem { Farmer = Random.Range(0, farmerTypes.Length), Animal = Random.Range(0, animalTypes.Length) };
+                var extra = new ParadeItem { Farmer = Random.Range(0, farmerTypes.Length), Held = Random.Range(0, HeldTypes.Length) };
                 if (!options.Exists(o => SameLook(o, extra))) options.Add(extra);
             }
             Shuffle(options);
             var choices = new string[options.Count];
             for (int i = 0; i < options.Count; i++) choices[i] = LookName(options[i]);
-            question = new QuestionState { Text = QuestionPrefix() + "Who is missing from the parade?", Choices = choices, AnswerIndex = options.FindIndex(o => SameLook(o, missing)), Type = "missing_farmer" };
+            question = new QuestionState { Text = QuestionPrefix() + "Who is missing from the parade?", Choices = choices, AnswerIndex = options.FindIndex(o => SameLook(o, missing)), Type = "missing_farmer",
+                SizingWords = EveryLookName() };
+        }
+
+        // Every "<colour>\n<thing>" a missing-farmer card can read.
+        string[] EveryLookName()
+        {
+            var names = new List<string>();
+            for (int f = 0; f < farmerTypes.Length; f++)
+                for (int h = 0; h < HeldTypes.Length; h++)
+                    names.Add(LookName(new ParadeItem { Farmer = f, Held = h }));
+            return names.ToArray();
         }
 
         // On the question board itself: which of the two (set 4) / that it counts double (set 5).
@@ -209,9 +222,14 @@ namespace Deepspace
                 ruleFloorTitle = UiThemeKit.Text(ruleFloor, "Rule floor title", MemoryFarmTheme.Black);
                 UiThemeKit.PlaceText(ruleFloorTitle, ruleFloor, .28f, .42f, .72f, .60f, 130 * fu);
                 MemoryFarmTheme.StyleText(ruleFloorTitle, true, MemoryFarmTheme.Straw, .24f, MemoryFarmTheme.WoodDark, 8);
+                wallSkin.DressPlate(poster.rect, h);
+                wallSkin.DressPlate(ruleRibbon.rect, h);
+                wallSkin.DressFloorSign(plank.rect, fu);
             }
             bool final = currentSet == finalSet;
-            UiThemeKit.Recolor(ruleRibbon, MemoryFarmTheme.WoodDark, final ? MemoryFarmTheme.StrawDeep : MemoryFarmTheme.BarnRed);
+            // A drawn ribbon is already red, so only the final set tints it.
+            if (ruleRibbon.fill != null && !ruleRibbon.fill.enabled) ruleRibbon.frame.color = final ? MemoryFarmTheme.StrawDeep : Color.white;
+            else UiThemeKit.Recolor(ruleRibbon, MemoryFarmTheme.WoodDark, final ? MemoryFarmTheme.StrawDeep : MemoryFarmTheme.BarnRed);
             ruleTitle.text = RuleTitle(currentSet);
             ruleFloorTitle.text = RuleTitle(currentSet);
             ruleKicker.text = $"SET {currentSet}/{(int)setCount}";
@@ -243,8 +261,8 @@ namespace Deepspace
         MemoryFarmFloorStage floorStage;
 
         string MiniTitle => miniKind == MiniKind.ChickenChase ? "CHICKEN CHASE" : "EGG HUNT";
-        string MiniRule => miniKind == MiniKind.ChickenChase ? "ไก่หลุดคอก! เดินไปเหยียบจับ ไก่จะวิ่งหนีเมื่อเข้าใกล้ · ไก่ทอง 5 แต้ม"
-            : "ไข่โผล่ทีละจุด รีบไปเหยียบก่อนไข่ฟัก · ไข่ทอง 5 แต้ม";
+        string MiniRule => miniKind == MiniKind.ChickenChase ? "The chickens got out! Step on them to catch them, but they run when you get close · Gold chicken = 5 points"
+            : "Eggs pop up one at a time. Step on them before they hatch · Gold egg = 5 points";
         bool MiniPlaying => state == GameState.Minigame && miniTime >= miniIntroSeconds && miniTime < miniIntroSeconds + miniPlaySeconds;
         Vector2 FloorMeters => new Vector2(Mathf.Max(.1f, arenaWidthMeters), Mathf.Max(.1f, arenaDepthMeters));
 
@@ -282,6 +300,7 @@ namespace Deepspace
             }
             if (kind == MiniKind.ChickenChase) for (int i = 0; i < 7; i++) miniThings.Add(NewChicken());
             ShowMiniUi(true);
+            if (sfx != null) sfx.Play(MemoryFarmSound.Rule);
             ReplayLog.Event("minigame_start", 0, 0, null, ReplayLog.Data().Add("minigame", MiniTitle).Add("afterSet", currentSet - 1).Add("scores", ReplayScores()));
         }
 
@@ -298,18 +317,79 @@ namespace Deepspace
             miniThings.Clear();
         }
 
-        // A chicken's place is at its feet and its picture stands above them, so the top keeps a whole chicken of room.
-        const float ChickenHeight = .8f, ChickenSideRoom = .45f, ChickenBottomRoom = .1f, ChickenTopRoom = ChickenHeight + .12f;
+        // A chicken's place is the middle of its body, so catching, fleeing and the +points all happen where the player sees it.
+        // The picture's feet stand ChickenBodyLift below that place, and the fence keeps the whole picture on the floor.
+        const float ChickenHeight = .8f, ChickenBodyLift = ChickenHeight * .45f;
+        const float ChickenSideRoom = .45f, ChickenBottomRoom = ChickenBodyLift + .1f, ChickenTopRoom = ChickenHeight - ChickenBodyLift + .12f;
         Vector2 ChickenAreaMin => new Vector2(ChickenSideRoom, ChickenBottomRoom);
         Vector2 ChickenAreaMax => FloorMeters - new Vector2(ChickenSideRoom, ChickenTopRoom);
 
+        // A chicken picture is about as wide as it is tall, so two chickens this far apart do not cover each other.
+        const float ChickenSpacing = ChickenHeight * 1.05f;
+        const int ChickenSpotTries = 20, ChickenApartPasses = 3;
+
+        // A place along the fence with no chicken on it. A crowded fence gets the last place tried, and KeepChickensApart then spreads them.
+        Vector2 FreeChickenSpot()
+        {
+            Vector2 spot = EdgeChickenSpot();
+            for (int tries = 1; tries < ChickenSpotTries && ChickenStandsNear(spot); tries++) spot = EdgeChickenSpot();
+            return spot;
+        }
+
+        Vector2 EdgeChickenSpot()
+        {
+            Vector2 min = ChickenAreaMin, max = ChickenAreaMax;
+            int edge = Random.Range(0, 4);
+            if (edge == 0) return new Vector2(min.x, Random.Range(min.y, max.y));
+            if (edge == 1) return new Vector2(max.x, Random.Range(min.y, max.y));
+            return new Vector2(Random.Range(min.x, max.x), edge == 2 ? min.y : max.y);
+        }
+
+        bool ChickenStandsNear(Vector2 spot)
+        {
+            foreach (var chicken in miniThings)
+                if (chicken.away <= 0 && (chicken.p - spot).sqrMagnitude < ChickenSpacing * ChickenSpacing) return true;
+            return false;
+        }
+
+        // Moves any two chickens that came too close apart, half each. A few passes settle a group, such as one crowded in a corner.
+        void KeepChickensApart()
+        {
+            if (miniKind != MiniKind.ChickenChase) return;
+            for (int pass = 0; pass < ChickenApartPasses; pass++)
+            {
+                for (int i = 0; i < miniThings.Count; i++)
+                {
+                    for (int j = i + 1; j < miniThings.Count; j++) PushChickensApart(miniThings[i], miniThings[j]);
+                }
+            }
+        }
+
+        void PushChickensApart(MiniThing a, MiniThing b)
+        {
+            if (a.away > 0 || b.away > 0) return;
+            Vector2 between = b.p - a.p;
+            float distance = between.magnitude;
+            if (distance >= ChickenSpacing) return;
+
+            // Two on the very same spot have no direction between them, so they part sideways.
+            Vector2 direction = distance > .001f ? between / distance : Vector2.right;
+            Vector2 push = direction * ((ChickenSpacing - distance) * .5f);
+            a.p = ClampToChickenArea(a.p - push);
+            b.p = ClampToChickenArea(b.p + push);
+        }
+
+        Vector2 ClampToChickenArea(Vector2 place)
+        {
+            Vector2 min = ChickenAreaMin, max = ChickenAreaMax;
+            return new Vector2(Mathf.Clamp(place.x, min.x, max.x), Mathf.Clamp(place.y, min.y, max.y));
+        }
+
         MiniThing NewChicken()
         {
-            Vector2 min = ChickenAreaMin, max = ChickenAreaMax; int edge = Random.Range(0, 4);
             var c = new MiniThing
             {
-                p = edge == 0 ? new Vector2(min.x, Random.Range(min.y, max.y)) : edge == 1 ? new Vector2(max.x, Random.Range(min.y, max.y))
-                    : new Vector2(Random.Range(min.x, max.x), edge == 2 ? min.y : max.y),
+                p = FreeChickenSpot(),
                 gold = Random.value < .12f,
             };
             c.model = floorStage != null ? floorStage.Spawn("Chicken", ChickenHeight, c.gold ? new Color(1f, .80f, .22f) : (Color?)null) : null;
@@ -324,10 +404,11 @@ namespace Deepspace
             if (playing && !miniWasPlaying)
             {
                 if (cutsceneArea != null) sceneJuice?.Reward(cutsceneArea.rect.center, "GO!", MemoryFarmTheme.Straw, true);
+                if (sfx != null) sfx.Play(MemoryFarmSound.Go);
                 sceneJuice?.Burst(FloorRect.center, MemoryFarmTheme.Straw, 320, SpaceJuice.Transition);
             }
             miniWasPlaying = playing;
-            if (playing) StepMiniThings(dt);
+            if (playing) { StepMiniThings(dt); KeepChickensApart(); }
             else if (!miniOver && miniTime >= miniIntroSeconds + miniPlaySeconds) FinishMinigamePlay();
             PlaceMiniModels();
             UpdateMiniUi();
@@ -348,6 +429,8 @@ namespace Deepspace
             if (top > 0) foreach (var p in players) if (miniScore[p.Index] == top) winners.Add(p.Index);
             bool tie = winners.Count > 1;
             sceneJuice?.Celebrate(best >= 0 && !tie ? PlayerColor(best) : MemoryFarmTheme.Straw);
+            if (sfx != null) sfx.Play(MemoryFarmSound.TimeUp);
+            if (music != null) music.Duck(1.5f);
             UpdateScorePanels(false);
             var mini = new int[players.Count]; for (int i = 0; i < players.Count; i++) mini[i] = miniScore[players[i].Index];
             int second = 0; foreach (int v in mini) if (v != top && v > second) second = v;
@@ -397,6 +480,7 @@ namespace Deepspace
                 else if (t.age >= t.life)
                 {
                     sceneJuice?.Burst(ToLocal(t.p), MemoryFarmTheme.Cream, 90, SpaceJuice.Respawn);
+                    if (sfx != null) sfx.Play(MemoryFarmSound.EggGone);
                     if (t.model != null) Destroy(t.model.gameObject);
                     miniThings.RemoveAt(k);
                     continue;
@@ -420,6 +504,7 @@ namespace Deepspace
             var at = ToLocal(t.p);
             sceneJuice?.Burst(at, t.gold ? MemoryFarmTheme.Straw : PlayerColor(p.Index), t.gold ? 220 : 140, SpaceJuice.Pickup);
             sceneJuice?.Reward(at, "+" + pts, t.gold ? new Color(1f, .87f, .35f) : MemoryFarmTheme.Cream);
+            if (sfx != null) sfx.Play(t.gold ? MemoryFarmSound.CatchGold : miniKind == MiniKind.ChickenChase ? MemoryFarmSound.Catch : MemoryFarmSound.EggCatch);
             farmVfx?.Answer(p.Cursor, true, p.Index, players.Count, t.gold ? 3 : 1);
             UpdateScorePanels(false);
             ReplayLog.Event("minigame_catch", 2, 2, p.Index, ReplayLog.Data().Add("minigame", MiniTitle).Add("gold", t.gold).Add("points", pts)
@@ -440,7 +525,7 @@ namespace Deepspace
                     float waddle = speed > .6f ? Mathf.Sin(t.age * 16f) * 6f : 0;
                     // The picture faces right; straight up or down keeps the way it last faced.
                     if (Mathf.Abs(t.v.x) > .05f) MemoryFarmFloorStage.FaceLeft(t.model, t.v.x < 0);
-                    floorStage.Place(t.model, t.p, hop, waddle);
+                    floorStage.Place(t.model, t.p - new Vector2(0, ChickenBodyLift), hop, waddle);
                 }
                 else
                 {
@@ -530,6 +615,9 @@ namespace Deepspace
             miniFloorText = UiThemeKit.Text(miniFloor, "Minigame floor text", MemoryFarmTheme.Black);
             UiThemeKit.PlaceText(miniFloorText, miniFloor, .30f, .42f, .70f, .58f, 130 * fu);
             MemoryFarmTheme.StyleText(miniFloorText, true, MemoryFarmTheme.Straw, .24f, MemoryFarmTheme.WoodDark, 8);
+            wallSkin.DressPlate(poster.rect, h);
+            wallSkin.DressPlate(miniRibbon.rect, h);
+            wallSkin.DressFloorSign(plank.rect, fu);
         }
 
         void UpdateMiniUi()
@@ -562,7 +650,7 @@ namespace Deepspace
             {
                 float ratio = Mathf.Clamp01(left / Mathf.Max(.1f, miniPlaySeconds));
                 var r = miniRailFill.rectTransform; r.anchorMin = Vector2.zero; r.anchorMax = new Vector2(ratio, 1); r.offsetMin = new Vector2(12, 8) * h / 2160f; r.offsetMax = new Vector2(-12, -8) * h / 2160f;
-                miniRailFill.color = ratio > .35f ? MemoryFarmTheme.Grass : MemoryFarmTheme.BarnRed;
+                miniRailFill.color = TimerColor(ratio);
                 miniTimeText.text = Mathf.CeilToInt(left).ToString();
             }
             // player columns

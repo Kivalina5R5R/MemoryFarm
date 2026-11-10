@@ -39,15 +39,31 @@ namespace Deepspace
         }
 
         readonly MemoryFarmWallSkin wallSkin = new();
+        MemoryFarmTopBar topBar;
 
         // The drawn wall UI, on baked and freshly built scenes alike, so new art needs no re-bake.
+        MemoryFarmAnswerBoard answerBoard;
+
         void DressWallUi()
         {
             if (cutsceneArea == null) return;
             float height = cutsceneArea.rect.height;
             wallSkin.DressPlates(cutsceneArea, height);
             if (answerTimerScrollbar != null && answerTimerScrollbar.TryGetComponent(out Image rail)) wallSkin.DressTimer(rail, answerTimerFill, height);
-            wallSkin.DressMarkers(sectionMarkers);
+            DressFloorSigns();
+            if (topBar == null) topBar = MemoryFarmTopBar.Build(setAndSectionPanel, setText, height);
+            var timerRail = answerTimerScrollbar != null ? answerTimerScrollbar.transform as RectTransform : null;
+            MemoryFarmQuestionLayout.Apply(questionPanel, questionText, timerRail, height);
+            answerBoard = new MemoryFarmAnswerBoard(questionText, questionPanel);
+            prototypeHud.LayOutScoresAlongTop(height);
+        }
+
+        void DressFloorSigns()
+        {
+            if (playArea == null) return;
+            float floorUnit = Mathf.Max(1, playArea.rect.height) / (float)FloorDisplaySettings.Height;
+            foreach (var child in playArea.GetComponentsInChildren<Transform>(true))
+                if (child.name == "Choice sign" || child.name == "Watch sign") wallSkin.DressFloorSign(child, floorUnit);
         }
 
         void ScatterFloorPieces()
@@ -71,7 +87,6 @@ namespace Deepspace
             ResolveUiReferences();
             if (cutsceneArea == null || playArea == null) throw new System.InvalidOperationException("Wall or floor canvas not found.");
             ResolveChoices();
-            ResolveSectionMarkers();
             if (!TryGetComponent(out prototypeHud)) prototypeHud = gameObject.AddComponent<MemoryFarmPrototypeHud>();
             prototypeHud.SetFonts(black, bold);
             MemoryFarmTheme.UseFonts(black, bold);
@@ -107,22 +122,6 @@ namespace Deepspace
                 MemoryFarmTheme.StyleText(setText, true, MemoryFarmTheme.Cream, .22f, MemoryFarmTheme.WoodDark, 3);
                 Behind(MemoryFarmTheme.Sign(setAndSectionPanel, "Set ribbon", MemoryFarmTheme.BarnRed, u, true, false, 46, 16), setText, .24f, .872f, .76f, .988f);
             }
-            // Parade progress: seed dots on a dark plank at the bottom (idle cream, done grass - GDD 9.3).
-            if (sectionCountPanel != null && setAndSectionPanel != null)
-            {
-                UiThemeKit.Place(sectionCountPanel, .30f, .022f, .70f, .088f);
-                UiThemeKit.Hide(sectionCountPanel);
-                var plank = MemoryFarmTheme.Sign(setAndSectionPanel, "Progress plank", MemoryFarmTheme.Wood, u, false, false, 40, 12);
-                UiThemeKit.Place(plank.rect, .285f, .012f, .715f, .098f);
-                UiThemeKit.PutBehind(plank.rect, sectionCountPanel);
-                var seed = UiThemeKit.SpriteFor(UiThemeKit.Shape.Rounded, UiThemeKit.Solid).texture;
-                foreach (var marker in sectionMarkers)
-                {
-                    marker.texture = seed;
-                    marker.rectTransform.sizeDelta = new Vector2(110 * u, 110 * u);
-                }
-            }
-
             // Question board, timer rail and the straw answer sign.
             if (questionText != null && questionPanel != null)
             {
@@ -315,33 +314,7 @@ namespace Deepspace
             if (gameplayResultPanel != null)
             {
                 UiThemeKit.Hide(gameplayResultPanel);
-                FloorButton(gameplayResultPanel, "Restart", "RESTART", MemoryFarmTheme.Grass, false);
-                FloorButton(gameplayResultPanel, "Exit", "EXIT", MemoryFarmTheme.BarnRed, false);
             }
-        }
-
-        // The button keeps its own (now transparent) graphic, so mouse raycasts and the LED rect test are unchanged.
-        static void FloorButton(RectTransform panel, string buttonName, string label, Color fill, bool glow)
-        {
-            Button button = null;
-            foreach (var b in panel.GetComponentsInChildren<Button>(true)) if (b.name == buttonName) { button = b; break; }
-            if (button == null) return;
-            var rect = (RectTransform)button.transform;
-            UiThemeKit.ClearArt(rect);
-            foreach (Transform child in rect)
-                if (child.name.StartsWith("StartArrow")) UiThemeKit.Hide(child);
-            float radius = Mathf.Min(rect.rect.height * .35f, 48f), border = Mathf.Max(5f, rect.rect.height * .07f);
-            var plate = UiThemeKit.MakePlate(rect, "Theme Plate", MemoryFarmTheme.WoodDark, fill, radius, border, true, MemoryFarmTheme.Straw, glow);
-            UiThemeKit.Stretch(plate.rect, 0);
-            plate.rect.SetAsFirstSibling();
-            TMP_Text text = null;
-            foreach (var t in rect.GetComponentsInChildren<TMP_Text>(true)) if (t.transform.parent == rect) { text = t; break; }
-            if (text == null) text = UiThemeKit.Text(rect, "Theme Label", MemoryFarmTheme.Black);
-            text.text = label;
-            UiThemeKit.Stretch(text.rectTransform, border * 1.6f);
-            text.alignment = TextAlignmentOptions.Center;
-            UiThemeKit.Size(text, rect.rect.height * .5f, .5f);
-            MemoryFarmTheme.StyleText(text, true, MemoryFarmTheme.Cream, .24f, MemoryFarmTheme.WoodDark, 6);
         }
 
         // Built or baked, the animated / recoloured pieces are found by name.
@@ -351,12 +324,48 @@ namespace Deepspace
             foreach (var image in choiceImages) choicePlates.Add(image != null ? UiThemeKit.FindPlate(image.transform, "Choice sign") : null);
         }
 
+        // บาส 2026-11-10: each card used to auto-size its own word, so one question showed words of different sizes. Now
+        // all cards share one size: the biggest at which the longest word this kind of question can show still fits its
+        // card, with this much of the card's text area used, so no word touches the edges.
+        const float ChoiceTextRoom = .86f;
+
+        void FitChoiceTexts(string[] sizingWords)
+        {
+            if (sizingWords == null || sizingWords.Length == 0) return;
+            float size = float.MaxValue;
+            foreach (var text in choiceTexts)
+            {
+                if (text == null) continue;
+                var area = text.rectTransform.rect;
+                if (area.width <= 0f || area.height <= 0f) continue;
+                float max = text.fontSizeMax > 0f ? text.fontSizeMax : text.fontSize;
+                text.enableAutoSizing = false;
+                text.fontSize = max;
+                foreach (var word in sizingWords)
+                {
+                    var needed = text.GetPreferredValues(word, float.PositiveInfinity, float.PositiveInfinity);
+                    if (needed.x <= 0f || needed.y <= 0f) continue;
+                    size = Mathf.Min(size, max * Mathf.Min(area.width * ChoiceTextRoom / needed.x, area.height * ChoiceTextRoom / needed.y));
+                }
+                size = Mathf.Min(size, max);
+            }
+            if (size == float.MaxValue) return;
+            foreach (var text in choiceTexts)
+            {
+                if (text == null) continue;
+                text.enableAutoSizing = false;
+                text.fontSize = size;
+            }
+        }
+
         void PaintChoice(int index, ChoiceLook look)
         {
             if (index < 0 || index >= choiceImages.Count || choiceImages[index] == null) return;
             var plate = index < choicePlates.Count ? choicePlates[index] : null;
             var text = index < choiceTexts.Count ? choiceTexts[index] : null;
-            Color fill = look switch { ChoiceLook.Correct => MemoryFarmTheme.Grass, ChoiceLook.Wrong => UiThemeKit.Alpha(MemoryFarmTheme.Faded, .75f), _ => MemoryFarmTheme.Cream };
+            // An open sign takes its answer's colour (a shirt colour answer), else cream (ShowAnswerPicture).
+            Color open = index < choiceOpenColour.Length && choiceOpenColour[index].a > 0f ? choiceOpenColour[index] : MemoryFarmTheme.Cream;
+            Color fill = look switch { ChoiceLook.Correct => MemoryFarmTheme.Grass, ChoiceLook.Wrong => UiThemeKit.Alpha(MemoryFarmTheme.Faded, .75f), _ => open };
             if (plate == null)
             {
                 // Unthemed scene: the old flat tint, in farm colours.
@@ -364,6 +373,13 @@ namespace Deepspace
                 return;
             }
             choiceImages[index].color = Color.clear;
+            // A drawn sign has no flat fill to recolour, so the state tints the drawing.
+            if (plate.fill != null && !plate.fill.enabled && plate.frame != null)
+            {
+                plate.frame.color = fill;
+                if (text != null) text.color = look == ChoiceLook.Correct ? MemoryFarmTheme.Cream : look == ChoiceLook.Wrong ? MemoryFarmTheme.InkSoft : MemoryFarmTheme.Ink;
+                return;
+            }
             if (plate.fill != null) plate.fill.color = fill;
             if (plate.frame != null) plate.frame.color = look == ChoiceLook.Correct ? MemoryFarmTheme.StrawDeep : MemoryFarmTheme.WoodDark;
             if (plate.trim != null) plate.trim.enabled = look != ChoiceLook.Wrong;
