@@ -8,9 +8,14 @@ namespace Deepspace
     {
         private const string FloorPicture = "MemoryFarm/Background/BGFloor_MM";
 
+        // The meadow floor of the menu and player select.
         public static void ShowFloor(RectTransform target)
         {
-            Texture2D picture = Resources.Load<Texture2D>(FloorPicture);
+            ShowFloor(target, Resources.Load<Texture2D>(FloorPicture));
+        }
+
+        public static void ShowFloor(RectTransform target, Texture2D picture)
+        {
             if (!target.TryGetComponent(out RawImage image)) image = target.gameObject.AddComponent<RawImage>();
             image.texture = picture;
             image.color = Color.white;

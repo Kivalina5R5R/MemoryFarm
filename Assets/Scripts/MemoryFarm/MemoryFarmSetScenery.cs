@@ -78,6 +78,9 @@ namespace Deepspace
 
         int SceneFor(int set) => set <= 1 ? Barn : Mathf.Min(set - 2, scenes.Length - 1);
 
+        // The name of the place a set takes place in: "Barn" for set 1, then the scene names.
+        public static string PlaceName(int set) => set <= 1 ? "Barn" : SceneNames[Mathf.Min(set - 2, SceneNames.Length - 1)];
+
         // True when the given set takes place somewhere other than what is showing now.
         public bool ChangeDue(int set)
         {
@@ -85,11 +88,12 @@ namespace Deepspace
             return wanted != shownScene && wanted != Barn && scenes[wanted] != null;
         }
 
-        // Plays the change to the given set's scene, then calls arrived. Cancel stops it, and arrived is then never called.
-        public void Play(int set, Action arrived)
+        // Plays the change to the given set's scene, then calls arrived. hidden is called while the wall is fully white, for
+        // anything else that should change unseen with it (the floor). Cancel stops it, and arrived is then never called.
+        public void Play(int set, Action arrived, Action hidden = null)
         {
             if (change != null) StopCoroutine(change);
-            change = StartCoroutine(ChangeTo(SceneFor(set), arrived));
+            change = StartCoroutine(ChangeTo(SceneFor(set), arrived, hidden));
         }
 
         // Stops any change and forgets the scene, ready for a new game. MemoryFarmBarnInterior puts the barn's own pictures back.
@@ -101,7 +105,7 @@ namespace Deepspace
             shownScene = Barn;
         }
 
-        IEnumerator ChangeTo(int sceneIndex, Action arrived)
+        IEnumerator ChangeTo(int sceneIndex, Action arrived, Action hidden)
         {
             SetWhite(0f);
             whiteout.gameObject.SetActive(true);
@@ -117,6 +121,7 @@ namespace Deepspace
             Scene scene = scenes[sceneIndex];
             interior.ShowPlace(scene.Room, scene.LeftSide, scene.RightSide);
             shownScene = sceneIndex;
+            hidden?.Invoke();
             yield return new WaitForSecondsRealtime(WhiteHoldSeconds);
 
             for (float time = 0f; time < WhiteFadeSeconds; time += Time.unscaledDeltaTime)

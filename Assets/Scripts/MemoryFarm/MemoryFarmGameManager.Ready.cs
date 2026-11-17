@@ -281,7 +281,10 @@ namespace Deepspace
             var farmerPanel = centerDisplay != null ? centerDisplay.parent as RectTransform : null;
             barnInterior = MemoryFarmBarnInterior.Install(gameObject, cutsceneArea, farmPicture, setAndSectionPanel, farmerPanel);
             setScenery = MemoryFarmSetScenery.Install(gameObject, barnInterior, cutsceneArea);
+            floorScenery = new MemoryFarmFloorScenery(playArea);
         }
+
+        MemoryFarmFloorScenery floorScenery;
 
         bool SetSceneDue() => currentSection == 1 && setScenery != null && setScenery.ChangeDue(currentSet);
 
@@ -298,7 +301,8 @@ namespace Deepspace
             if (sfx != null) { sfx.Play(MemoryFarmSound.Whoosh); sfx.Play(MemoryFarmSound.Sparkle, SceneSparkleDelay); }
             // The scenery only marks itself arrived; Update starts the watch, so a dropped tag still pauses the game here.
             sceneArrived = false;
-            setScenery.Play(currentSet, () => sceneArrived = true);
+            int set = currentSet;
+            setScenery.Play(set, () => sceneArrived = true, () => floorScenery?.ShowSet(set));
         }
 
         bool sceneArrived;
@@ -313,6 +317,8 @@ namespace Deepspace
         // The way into the barn, then arrived; straight to arrived when the barn could not be set up.
         void EnterBarn(System.Action arrived)
         {
+            // Set 1 keeps the player-select meadow floor; the floor only changes from set 2's place on.
+            floorScenery?.ShowMeadow();
             if (barnInterior == null) { arrived(); return; }
             if (sfx != null) { sfx.Play(MemoryFarmSound.BarnRoad); sfx.Play(MemoryFarmSound.Sparkle, BarnSparkleDelay); }
             barnInterior.PlayEntrance(arrived);
@@ -322,6 +328,7 @@ namespace Deepspace
         {
             if (setScenery != null) setScenery.Cancel();
             if (barnInterior != null) barnInterior.ShowOutside();
+            floorScenery?.ShowMeadow();
         }
 
         void StartPlayerPads(int count, System.Action done)
