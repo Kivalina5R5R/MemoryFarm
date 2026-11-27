@@ -1,11 +1,14 @@
 using System.Collections;
+using FortalReplay;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Deepspace
 {
     // Who plays, and the dropped-player pause.
-    //   * There is no start button: the wall plays its menu video to the end, then once someone is on the floor the screens
+    //   * The web launcher's START (or P) brings the player pads straight out on the floor (MemoryFarmGameManager.Arena).
+    //     With Wait For Arena Start off, the old way: the wall plays its menu video to the end, then once someone is on
+    //     the floor the screens
     //     fade to the player pads. Players are counted at that moment, and anyone who connects while the pads are up gets
     //     a pad too, with the row re-centred. Once the game has gone into the stage nobody new joins until the next game, but
     //     a player who has picked a pad can leave and come back as many times as they like, as the same player.
@@ -91,7 +94,7 @@ namespace Deepspace
 
         void UpdateAutoStart(float dt)
         {
-            if (enteringGame || !CountFromFloor || !MenuVideoDone()) return;
+            if (enteringGame || HoldMenuForArenaStart() || !CountFromFloor || !MenuVideoDone()) return;
             detectedFor = CountPlayersAtStart() > 0 ? detectedFor + dt : 0f;
             if (detectedFor < DetectSeconds) return;
             detectedFor = 0f;
@@ -202,12 +205,14 @@ namespace Deepspace
             // (shared PlayerPadSelect); when the pads and their particles are done the countdown runs and then the first parade.
             StartPlayerPads(count, () =>
             {
+                HideWallMenuAfterPads();      // the wall kept its menu while the pads were up (.Arena.cs)
                 floorPlayers?.LockRoster();   // into the stage: nobody new joins until the next game
                 // Anyone who walked off before the stage starts plays on their return; the others need not wait for them.
                 for (int i = 0; i < players.Count && i < participant.Length; i++)
                     if (!PlayerPresent(i)) { participant[i] = false; droppedOut[i] = true; }
                 BeginPlaySession();
                 ReplayLog.Event("ready", 0f, 0f, null, ReplayLog.Data().Add("players", players.Count));
+                if (music != null) music.ShowMenu(false);   // the gameplay track starts with the scene change, then 3-2-1
                 EnterBarn(() =>
                 {
                     StartCountdown();

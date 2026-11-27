@@ -120,7 +120,8 @@ namespace Deepspace
 
             var source = voices[voice];
             source.clip = clip;
-            source.volume = volume;
+            // The web launcher's effects level (FortalArenaRemote kit, ADMIN > game settings).
+            source.volume = volume * Fortal.Arena.FortalArenaSettings.Sfx;
             source.pitch = pitch * (1f + Random.Range(-cue.PitchSpread, cue.PitchSpread));
             source.time = Mathf.Clamp(startAt, 0f, Mathf.Max(0f, clip.length - .01f));
             if (delay > 0f) source.PlayDelayed(delay);
@@ -141,7 +142,7 @@ namespace Deepspace
             {
                 if (fadeLeft[i] <= 0f) continue;
                 fadeLeft[i] -= Time.unscaledDeltaTime;
-                if (fadeLeft[i] > 0f && voices[i].isPlaying) { voices[i].volume = volume * fadeLeft[i] / ChokeFadeSeconds; continue; }
+                if (fadeLeft[i] > 0f && voices[i].isPlaying) { voices[i].volume = volume * Fortal.Arena.FortalArenaSettings.Sfx * fadeLeft[i] / ChokeFadeSeconds; continue; }
                 fadeLeft[i] = 0f;
                 voices[i].Stop();
             }

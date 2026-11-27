@@ -23,7 +23,11 @@ namespace Deepspace
         // Outfit Black / Bold, set by the Editor bake so the fonts travel with the scene into builds.
         [SerializeField] TMP_FontAsset themeBlack, themeBold;
 
-        UiThemeKit.Plate watchPlate, answerPlate;
+        UiThemeKit.Plate watchPlate, answerPlate, wallWatchPlate;
+        // 2026-11-27 "เอาคำตรงจอพื้นไปอยู่จอกำแพงด้านล่าง จอพื้นควรไม่มีอะไร": the Watch line moved to a sign along the bottom of
+        // the wall, since players hardly look down; the floor sign stays hidden. Built at runtime on first use.
+        TMP_Text wallWatch;
+        const string WatchLine = "Watch the farmers and remember the sequence";
         readonly UiThemeKit.Plate[] tagPlates = new UiThemeKit.Plate[6], tagBands = new UiThemeKit.Plate[6];
         readonly int[] shownScores = { -1, -1, -1, -1, -1, -1 };
         readonly float[] punchAge = { 9, 9, 9, 9, 9, 9 };
@@ -59,7 +63,7 @@ namespace Deepspace
             UiThemeKit.Place(watchSign.rect, .16f, .41f, .84f, .59f);
             floorWatch = Text(floor, "Memory Farm == Watch Instruction", .19f, .43f, .81f, .57f, floor.rect.height * .07f);
             MemoryFarmTheme.StyleText(floorWatch, true, MemoryFarmTheme.Ink, 0, default, 3);
-            floorWatch.text = "Watch the farmers and remember the sequence";
+            floorWatch.text = WatchLine;   // kept hidden: the wall shows this line now (EnsureWallWatch)
             // Under the player cursors, so nobody's ring disappears behind the sign.
             var cursors = floor.Find("Panel == Character");
             if (cursors != null)
@@ -145,8 +149,14 @@ namespace Deepspace
                 UiThemeKit.Sync(answerPlate, answerInstruction);
             }
             scoreStrip.gameObject.SetActive(question || reveal);
-            floorWatch.gameObject.SetActive(phase == "Watch");
+            floorWatch.gameObject.SetActive(false);
             UiThemeKit.Sync(watchPlate, floorWatch);
+            EnsureWallWatch();
+            if (wallWatch != null)
+            {
+                wallWatch.gameObject.SetActive(phase == "Watch");
+                UiThemeKit.Sync(wallWatchPlate, wallWatch);
+            }
             count = Mathf.Clamp(count, 1, 6);
             // Whatever the player count, the row as a whole stays centred on the wall.
             float rowWidth = TagPitch * (count - 1) + TagWidth, start = .5f - rowWidth * .5f;
@@ -164,12 +174,15 @@ namespace Deepspace
             }
         }
 
-        public void SetPlayer(int index, int score, Color color, string verdict)
+        // label is the name on the tag (the launcher's customer name, 2026-11-27); empty shows "Player N".
+        public void SetPlayer(int index, int score, Color color, string verdict, string label = null)
         {
             if (tags == null || index < 0 || index >= tags.Length || tags[index] == null) return;
             if (tagNames[index] != null)
             {
-                tagNames[index].text = $"Player {index + 1}";
+                tagNames[index].text = string.IsNullOrEmpty(label) ? $"Player {index + 1}" : label;
+                // A launcher name never runs past the band: it shrinks first, then ends in "…".
+                tagNames[index].overflowMode = TextOverflowModes.Ellipsis;
                 tagNames[index].color = MemoryFarmTheme.InkOn(color);
             }
             if (tagBands[index] != null && tagBands[index].fill != null) tagBands[index].fill.color = color;
@@ -208,6 +221,22 @@ namespace Deepspace
             }
             if (answerInstruction != null)
                 answerInstruction.transform.localScale = Vector3.one * (reveal && answerInstruction.gameObject.activeInHierarchy ? 1 + .04f * pulse : 1);
+        }
+
+        // The wall's Watch sign: a cream board across the bottom middle of the wall, over the parade's scenery.
+        void EnsureWallWatch()
+        {
+            if (wallWatch != null || scoreStrip == null || !(scoreStrip.parent is RectTransform wall)) return;
+            float u = Mathf.Max(1, wall.rect.height) / WallDesignHeight;
+            wallWatchPlate = MemoryFarmTheme.Sign(wall, "Wall Watch sign", MemoryFarmTheme.Cream, u, true, false, 34, 12);
+            UiThemeKit.Place(wallWatchPlate.rect, .27f, .035f, .73f, .135f);
+            wallWatch = Text(wall, "Memory Farm == Wall Watch Instruction", .29f, .045f, .71f, .125f, 96 * u);
+            MemoryFarmTheme.StyleText(wallWatch, true, MemoryFarmTheme.Ink, 0, default, 3);
+            wallWatch.text = WatchLine;
+            wallWatchPlate.rect.SetAsLastSibling();
+            wallWatch.transform.SetAsLastSibling();
+            wallWatch.gameObject.SetActive(false);
+            wallWatchPlate.rect.gameObject.SetActive(false);
         }
 
         static RectTransform Rect(Transform parent, string name, float left, float bottom, float right, float top)

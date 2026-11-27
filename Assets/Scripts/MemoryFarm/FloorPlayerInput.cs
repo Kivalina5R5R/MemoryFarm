@@ -51,6 +51,15 @@ namespace Deepspace
             return spawner.TryGetPlayer(playerIdBySlot[slot], out player) && IsOnline(player);
         }
 
+        // The UWB tag of whoever holds this slot, online or not (someone away for a moment keeps their tag);
+        // 0 when the slot is free or its player has no tag yet (Simulation, mouse testing).
+        public int TagForSlot(int slot)
+        {
+            int playerId = PlayerIdForSlot(slot);
+            if (spawner == null || playerId == FreeSlot || !spawner.TryGetPlayer(playerId, out UWBPlayerController player)) return 0;
+            return player.TagId > 0 ? player.TagId : 0;
+        }
+
         public bool TryGetWorld(int slot, out Vector3 world)
         {
             bool found = TryGetPlayer(slot, out UWBPlayerController player);

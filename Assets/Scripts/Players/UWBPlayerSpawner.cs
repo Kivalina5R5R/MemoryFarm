@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Fortal.Arena;
 using Fortal.UWB;
 using UnityEngine;
 
@@ -7,6 +8,10 @@ namespace Fortal.Players
     // Spawns playerCount players, each with no UWB tag at first: a tag that connects goes to the
     // first player still without one, whatever its number, first come first served, and stays with
     // that player for the session. Once every player has a tag, any further tag is turned away.
+    // With Only Launcher Players on, a tag joins only when a customer logged in with it on the
+    // Fortal launcher; any other tag is ignored. A tag that has joined keeps its player for the
+    // session even if the launcher's list changes later; the launcher's START check stops anyone
+    // who has not paid. (Same rule as Boss Slayer and Bounty Hunter, 2026-11-27.)
     public sealed class UWBPlayerSpawner : MonoBehaviour
     {
         public const int MaximumPlayers = 6;
@@ -39,6 +44,10 @@ namespace Fortal.Players
         [Tooltip("Number of simulated players (1-6). Applies to standalone Simulation only.")]
         [SerializeField, Range(1, MaximumPlayers)] private int simulationPlayerCount = 4;
 
+        [Header("Launcher Players")]
+        [Tooltip("เปิด: เฉพาะ Tag ที่ลูกค้า login ผ่าน Launcher เท่านั้นที่ได้เล่น Tag อื่นต่อเข้ามาเกมก็ไม่ detect / ปิด: Tag ไหนต่อก่อนได้เล่นก่อน (ไว้เทสโดยไม่มี Launcher)")]
+        [SerializeField] private bool onlyLauncherPlayers = true;
+
         [Header("Serial Presence")]
         [Tooltip("In Serial mode, disable each Player until its UWB tag is receiving fresh data. The tag stays registered so the Player can come back.")]
         [SerializeField] private bool disableOfflinePlayersInSerial = true;
@@ -46,6 +55,8 @@ namespace Fortal.Players
         private readonly List<UWBPlayerController> spawnedPlayers = new List<UWBPlayerController>();
         // Tags turned away (logged once each).
         private readonly HashSet<int> refusedTags = new HashSet<int>();
+        // Tags kept out because the launcher does not list them, logged once each.
+        private readonly HashSet<int> ignoredTags = new HashSet<int>();
         // Once the game has started, only these players may come online; null while anyone may join.
         private HashSet<int> roster;
         private UWBManager uwbManager;
@@ -80,9 +91,37 @@ namespace Fortal.Players
             }
         }
 
+        private void OnEnable()
+        {
+            FortalArenaPlayers.Changed += ignoredTags.Clear;
+        }
+
+        private void OnDisable()
+        {
+            FortalArenaPlayers.Changed -= ignoredTags.Clear;
+        }
+
         private void Update()
         {
             RefreshSerialPlayerPresence();
+        }
+
+        // A tag may play only when a customer logged in with it on the launcher page.
+        private bool IsLauncherPlayer(int tagId)
+        {
+            return !onlyLauncherPlayers || FortalArenaPlayers.TryGetByTag(tagId, out _);
+        }
+
+        // Says once per tag (again after the launcher's list changes) that a heard tag is kept out, with
+        // the tags the launcher did list, so a tag number mismatch shows in the log.
+        private void LogIgnoredTag(int tagId)
+        {
+            if (!ignoredTags.Add(tagId)) return;
+
+            var listed = new List<int>();
+            foreach (FortalArenaPlayers.Player customer in FortalArenaPlayers.Players) listed.Add(customer.tag);
+            Debug.Log($"[UWBPlayerSpawner] Tag {tagId} is heard but kept out: the launcher lists tags " +
+                $"{(listed.Count > 0 ? string.Join(", ", listed) : "none")}", this);
         }
 
         private void OnDestroy()
@@ -107,6 +146,13 @@ namespace Fortal.Players
         private void OnTagDetected(int tagId)
         {
             if (tagId < 0 || refusedTags.Contains(tagId)) return;
+
+            // Not refused for good: the tag is heard every frame, so it joins once the launcher lists it.
+            if (!IsLauncherPlayer(tagId))
+            {
+                LogIgnoredTag(tagId);
+                return;
+            }
 
             UWBPlayerController waiting = null;
             for (int i = 0; i < spawnedPlayers.Count; i++)

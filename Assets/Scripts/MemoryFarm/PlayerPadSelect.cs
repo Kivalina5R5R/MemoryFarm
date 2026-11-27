@@ -82,6 +82,8 @@ namespace Deepspace
         }
 
         const float StandingScale = 1.04f, PressSmoothing = 18f, StepOnPunch = .18f;
+        // 2026-11-27 "ปุ่ม animation เด้งออกมา": the pads pop out one after another (overshoot, then settle) when they come up.
+        const float IntroSeconds = .45f, IntroStagger = .08f;
         const float OutroPeakScale = 1.3f, OutroGrowSeconds = .2f, OutroShrinkSeconds = .35f, OutroSeconds = OutroGrowSeconds + OutroShrinkSeconds, NoOutro = -1f;
 
         bool Live => style != null && style.Players != null && style.Players.IsLive;
@@ -91,7 +93,7 @@ namespace Deepspace
         Action done;
         bool editorMouse;
         readonly int[] padOwner = new int[6], playerPad = new int[6], holdPad = new int[6];
-        readonly float[] hold = new float[6], punch = new float[6], outro = new float[6], press = new float[6];
+        readonly float[] hold = new float[6], punch = new float[6], outro = new float[6], press = new float[6], appear = new float[6];
         readonly RectTransform[] pads = new RectTransform[6], cards = new RectTransform[6], cursors = new RectTransform[6];
         readonly Image[] padFills = new Image[6], padBars = new Image[6], cardFills = new Image[6], cursorRings = new Image[6];
         readonly TMP_Text[] padStates = new TMP_Text[6], cardStates = new TMP_Text[6];
@@ -110,7 +112,7 @@ namespace Deepspace
             editorMouse = editorMouseIsP1 && Application.isEditor;
             if (!Live && !editorMouse) { finished?.Invoke(); return; }
             done = finished; Active = true; Finishing = false;
-            for (int i = 0; i < 6; i++) { padOwner[i] = playerPad[i] = holdPad[i] = -1; hold[i] = 0; punch[i] = 9; outro[i] = NoOutro; press[i] = 1; }
+            for (int i = 0; i < 6; i++) { padOwner[i] = playerPad[i] = holdPad[i] = -1; hold[i] = 0; punch[i] = 9; outro[i] = NoOutro; press[i] = 1; appear[i] = -i * IntroStagger; }
             Build();
             Layout(Count);
             floor.gameObject.SetActive(true); floor.SetAsLastSibling();
@@ -124,7 +126,9 @@ namespace Deepspace
         public void SetCount(int count)
         {
             if (!Active) return;
+            int before = Count;
             Count = Mathf.Clamp(count, 1, 6);
+            for (int k = before; k < Count; k++) appear[k] = -(k - before) * IntroStagger;   // the new pads pop out too
             Layout(Count);
             Refresh();
         }
@@ -139,7 +143,7 @@ namespace Deepspace
         {
             if (!Active) return;
             float dt = Time.unscaledDeltaTime;
-            for (int k = 0; k < Count; k++) punch[k] += dt;
+            for (int k = 0; k < Count; k++) { punch[k] += dt; appear[k] += dt; }
             AdvanceOutros(dt);
             if (Finishing)
             {
@@ -252,7 +256,7 @@ namespace Deepspace
             {
                 float target = progress > 0 && !owned ? StandingScale : 1;
                 press[k] = Mathf.Lerp(press[k], target, 1 - Mathf.Exp(-PressSmoothing * Time.unscaledDeltaTime));
-                return press[k] * UiThemeKit.Punch(punch[k], StepOnPunch);
+                return press[k] * UiThemeKit.Punch(punch[k], StepOnPunch) * PopIn(appear[k]);
             }
             if (outro[k] < OutroGrowSeconds)
             {
@@ -261,6 +265,17 @@ namespace Deepspace
             }
             float shrink = Mathf.Clamp01((outro[k] - OutroGrowSeconds) / OutroShrinkSeconds);
             return Mathf.Lerp(OutroPeakScale, 0, shrink * shrink);
+        }
+
+        // 0 before the pad's turn, then out past full size and back (ease-out-back), 1 once settled.
+        static float PopIn(float seconds)
+        {
+            if (seconds <= 0f) return 0f;
+            float x = seconds / IntroSeconds;
+            if (x >= 1f) return 1f;
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float t = x - 1f;
+            return 1f + c3 * t * t * t + c1 * t * t;
         }
 
         void ShowCursor(int z, Vector2? at)

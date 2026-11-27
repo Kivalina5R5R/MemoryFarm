@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using Fortal.Arena;
 using Fortal.Players;
 using Fortal.UWB;
+using FortalReplay;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -252,7 +254,7 @@ namespace Deepspace
         int[] replayLastZone = new int[0];
         float[] replaySwitchTimeLeft = new float[0];
 
-        void OnDisable() { if (ReplayLog.CurrentGame == ReplayGame) ReplayLog.EndSession("unloaded"); sceneJuice?.Clear(); if (farmVfx != null) farmVfx.Clear(); }
+        void OnDisable() { RemoveArenaStart(); if (ReplayLog.CurrentGame == ReplayGame) ReplayLog.EndSession("unloaded"); sceneJuice?.Clear(); if (farmVfx != null) farmVfx.Clear(); }
 
         void Start()
         {
@@ -276,6 +278,7 @@ namespace Deepspace
             if (!TryGetComponent(out FloorStandButtons standButtons)) standButtons = gameObject.AddComponent<FloorStandButtons>();
             standButtons.Configure(playArea, floorPlayers);
             InstallBarnInterior();
+            InstallArenaStart();
             ShowMenu();
         }
 
@@ -284,6 +287,7 @@ namespace Deepspace
             if (Time.timeScale <= 0f) return;
             if (InputArea == null) return;
             TintPlayerMarkers();
+            TickArena();
             if (!gameStarted)
             {
                 UpdateAutoStart(Time.unscaledDeltaTime);
@@ -524,6 +528,7 @@ namespace Deepspace
             floorPlayers?.ResetOrder(); // back at the menu: the next group gets Player 1.. in the order they step on
             menuShownAt = Time.unscaledTime;
             detectedFor = 0f;
+            ResetArenaMenu();
             sceneJuice?.Clear();
             if (farmVfx != null) farmVfx.Clear();
             if (sfx != null) sfx.StopAll();
@@ -545,7 +550,13 @@ namespace Deepspace
         void SetMenuVisible(bool visible)
         {
             SetPanelVisible(cutsceneMenuPanel, visible);
-            SetPanelVisible(gameplayMenuPanel, visible);
+            // 2026-11-27 "ให้หินมีตั้งแต่กด play": the floor's menu panel is only a copy of the meadow picture without its
+            // rocks and flowers, laid over the real meadow. It stays hidden, so the floor shows the meadow (FloorScatter)
+            // from the moment the game opens and the player pads pop out onto it at START.
+            SetPanelVisible(gameplayMenuPanel, false);
+            // Back to the menu track with the menu; the gameplay track waits for the scene change into the barn, just before
+            // the 3-2-1 (BeginAfterReady), not the player pads (2026-11-27).
+            if (music != null && visible) music.ShowMenu(true);
         }
 
         static void SetPanelVisible(RectTransform panel, bool visible)
@@ -687,7 +698,9 @@ namespace Deepspace
             if (currentSection < sectionsPerSet)
             {
                 currentSection++;
-                StartWatch();
+                // 2026-11-27 "หลังจบคำถาม ก่อน farmer เดินมาใหม่ให้นับ 3 2 1": the same 3-2-1 as the game's start, which then
+                // starts the next walk (UpdateCountdown -> StartWatch).
+                StartCountdown();
             }
             else if (currentSet < (int)setCount)
             {
@@ -1080,6 +1093,7 @@ namespace Deepspace
             int replayTop = 0;
             foreach (var player in players) if (winner != null && player.Score == winner.Score) replayTop++;
             ReplayLog.EndSession("completed", winner != null && replayTop == 1 ? new[] { winner.Index } : new int[0], ReplayScores());
+            ReportArenaScores();   // scores to the Fortal launcher (.Arena.cs)
             farmVfx?.Celebrate();
             sceneJuice?.Celebrate(new Color(.55f,1f,.35f,.6f));
             if (sfx != null) sfx.Play(MemoryFarmSound.Result);
@@ -1092,14 +1106,14 @@ namespace Deepspace
 
             var tied = new List<string>();
             foreach (var player in players)
-                if (player.Score == winner.Score) tied.Add($"Player {player.Index + 1}");
+                if (player.Score == winner.Score) tied.Add(ArenaPlayerLabel(player.Index));
             if (tied.Count > 1)
                 return $"Best Memory : Draw ({string.Join(", ", tied)}) - Points : {winner.Score:00}";
 
             string template = string.IsNullOrWhiteSpace(winnerTemplate)
                 ? "Best Memory : Player N - Points : 00"
                 : winnerTemplate;
-            string result = template.Replace("Player N", $"Player {winner.Index + 1}");
+            string result = template.Replace("Player N", ArenaPlayerLabel(winner.Index));
             result = result.Replace("Points : 00", $"Points : {winner.Score:00}");
             return result;
         }
@@ -1116,7 +1130,7 @@ namespace Deepspace
                     bool away = player.Absent || (i < droppedOut.Length && droppedOut[i]);
                     string verdict = state == GameState.Reveal && question != null
                         ? (away ? "ABSENT" : player.AnswerIndex == question.AnswerIndex ? "CORRECT" : "INCORRECT") : "";
-                    prototypeHud.SetPlayer(i, player.Score, PlayerColor(player.Index), verdict);
+                    prototypeHud.SetPlayer(i, player.Score, PlayerColor(player.Index), verdict, ArenaPlayerLabel(player.Index));
                 }
             }
             if (topBar != null)
@@ -1378,7 +1392,7 @@ namespace Deepspace
 
             foreach (var playerText in panel.GetComponentsInChildren<TMP_Text>(true))
             {
-                int playerIndex = ParsePlayerLabelIndex(playerText.text);
+                int playerIndex = PlayerLabelIndex(playerText);
                 if (playerIndex < 0 || playerIndex >= players.Count) continue;
 
                 Transform root = playerText.transform;
@@ -1473,10 +1487,11 @@ namespace Deepspace
             }
         }
 
-        static void SetPlayerLabelText(Transform root, int playerIndex)
+        // The result row's name: the launcher's customer name, or "Player N".
+        void SetPlayerLabelText(Transform root, int playerIndex)
         {
             var playerText = FindTMPIn(root, $"Text (TMP) == Player {playerIndex + 1}") ?? FindTMPIn(root, $"Player {playerIndex + 1}");
-            if (playerText != null) playerText.text = $"Player {playerIndex + 1}";
+            if (playerText != null) playerText.text = ArenaPlayerLabel(playerIndex);
         }
 
         static void SetScoreText(Transform root, int score, bool resultFormat)
@@ -1556,6 +1571,15 @@ namespace Deepspace
             const string prefix = "RawImage == Player";
             if (string.IsNullOrEmpty(objectName) || !objectName.StartsWith(prefix)) return -1;
             return int.TryParse(objectName.Substring(prefix.Length), out int value) ? value - 1 : -1;
+        }
+
+        // A label reads "Player N" until a launcher name replaces it; its object ("Text (TMP) == Player N") still says who.
+        static int PlayerLabelIndex(TMP_Text label)
+        {
+            int index = ParsePlayerLabelIndex(label.text);
+            if (index >= 0) return index;
+            int at = label.name.IndexOf("Player ", System.StringComparison.Ordinal);
+            return at >= 0 ? ParsePlayerLabelIndex(label.name.Substring(at)) : -1;
         }
 
         static int ParsePlayerLabelIndex(string text)

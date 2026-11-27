@@ -54,4 +54,5 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 47df1003bf294d03ac511b97eaa77e58, type: 3}
   - {fileID: 2800000, guid: 1e89d1dd97fa4dc6baf70c71539ea746, type: 3}
   farmerPrefab: {fileID: 7310000000000000003, guid: b2c5d124bdd9458ea232a912e882e556, type: 3}
-  music: {fileID: 8300000, guid: 7938d1a303428b14eba692c92fe6a4dc, type: 3}
+  menuMusic: {fileID: 8300000, guid: 7c8a92e67c9b4de6b78b7a3d878b6cd8, type: 3}
+  gameplayMusic: {fileID: 8300000, guid: 59242fc90aca45ce8b894db466e00349, type: 3}

@@ -5,17 +5,17 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 
-namespace Deepspace
+namespace FortalReplay
 {
     /// <summary>
-    /// Shared replay/highlight logger for every Fortal floor game (same file as the Main Arena Replay Kit's, namespace Deepspace).
+    /// Shared replay/highlight logger (Fortal ReplayKit) — drop into any Unity project.
     /// Writes one JSON-lines file per session to &lt;project or build folder&gt;/ReplayLogs/.
     /// Line kinds: session_start, frame (sampled player state), event (what happened), session_end.
     /// Since schema 2 (2026-10-07) events carry no tier: the game only says WHAT happened, and the replay tool
     /// (AI or its log reader) decides what is worth cutting.
     /// Times are unscaled seconds since session start (slow-mo does not stretch them) plus a UTC stamp
     /// so the external replay tool can line the log up with the recorded video.
-    /// Schema: D:/WORK/Fortal/GDD/Replay Log Spec.md (and SPEC.md in the ReplayKit).
+    /// Schema: SPEC.md in the ReplayKit.
     /// </summary>
     public static class ReplayLog
     {

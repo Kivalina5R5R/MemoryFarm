@@ -376,6 +376,7 @@ MonoBehaviour:
   - {x: -4.4, y: -1.65}
   - {x: 4.4, y: -1.65}
   simulationPlayerCount: 2
+  onlyLauncherPlayers: 1
   disableOfflinePlayersInSerial: 1
 --- !u!4 &131580078
 Transform:
@@ -2006,7 +2007,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6a5cbe7cedcdad94b8cdf8ee83b84661, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Fortal.UWB.UWBManager
-  transportMode: 2
+  transportMode: 0
   connectOnStart: 1
   autoReconnect: 1
   reconnectDelaySeconds: 2
@@ -2758,6 +2759,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6e2c15a46fd04e8ca96ba0617cc6e7d1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  waitForArenaStart: 1
   playerSpawner: {fileID: 131580077}
   useMouseInEditor: 0
   answerDropoutGraceSeconds: 1
@@ -2802,12 +2804,14 @@ MonoBehaviour:
   answerSeconds: 8
   revealSeconds: 2.2
   setBreakSeconds: 5
+  resultHoldSeconds: 15
   scorePerCorrect: 10
   maxStreakBonus: 5
   fastAnswerSeconds: 3
   fastAnswerBonus: 1
   revealWhenAllLocked: 0
   allLockedHoldSeconds: 1.5
+  vegetableSet: 2
   doubleQuestionSet: 4
   finalSet: 5
   finalScoreMultiplier: 2
