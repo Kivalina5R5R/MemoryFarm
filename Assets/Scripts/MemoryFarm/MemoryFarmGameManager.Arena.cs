@@ -90,7 +90,7 @@ namespace Deepspace
         void ReportArenaSeats()
         {
             var seats = new int[players.Count];
-            for (int slot = 0; slot < seats.Length; slot++) seats[slot] = ArenaTagForSlot(slot);
+            for (int slot = 0; slot < seats.Length; slot++) seats[slot] = ArenaSeatTagForSlot(slot);
             if (seats.SequenceEqual(arenaSeats)) return;
 
             arenaSeats = seats;
@@ -99,6 +99,11 @@ namespace Deepspace
         }
 
         int ArenaTagForSlot(int slot) => floorPlayers != null ? floorPlayers.TagForSlot(slot) : 0;
+
+        // The seats go to the launcher, which refuses START while a seated tag has no name: only a tag on the floor
+        // now counts, so someone who walked off (or whose name was taken off) never blocks the next group.
+        int ArenaSeatTagForSlot(int slot) =>
+            floorPlayers != null && floorPlayers.TryGetPlayer(slot, out var player) && player.TagId > 0 ? player.TagId : 0;
 
         // A customer name longer than this keeps only its first word (2026-11-27 "ถ้าชื่อยาวตัดมาแค่ก่อนเว้นวรรค"); a first
         // word still longer is cut with "…", so the name stays inside the wall's player tags.

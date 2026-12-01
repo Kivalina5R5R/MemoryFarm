@@ -120,11 +120,7 @@ namespace Deepspace
             if (!locked) return;
 
             locked = false;
-            if (spawner == null) return;
-
-            var everyone = new List<int>(MaxSlots);
-            for (int id = 1; id <= MaxSlots; id++) everyone.Add(id);
-            spawner.LockRoster(everyone);
+            if (spawner != null) spawner.UnlockRoster();
         }
 
         // The game has gone into the stage: nobody new joins until ResetOrder. Those already in keep their slots, and come
