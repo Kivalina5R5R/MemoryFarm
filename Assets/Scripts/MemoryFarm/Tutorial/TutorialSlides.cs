@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Deepspace
 {
     // 2026-11-27, from Boss Slayer's TutorialSlides (บาส 2026-10-29, deepspace): the "how to play" tutorial - four
-    // themed slides over the whole wall, opened by the web launcher's TUTORIAL button or by the intro ending
+    // themed slides over the whole wall, opened only by the web launcher's TUTORIAL button
     // (MemoryFarmArenaLink). Pages turn by themselves every PageSeconds until the launcher picks a page; it closes itself
     // when a session starts, so it never covers real play. Built at runtime and destroyed on close.
     public sealed class TutorialSlides : MonoBehaviour

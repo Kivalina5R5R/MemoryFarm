@@ -42,6 +42,8 @@ namespace Deepspace
             public Action<RectTransform, int> DecoratePad;       // pad k's root
             public Action<RectTransform, int, bool, float> AnimatePad;   // every frame: pad k's root, owned, hold 0..1
             public Sprite CursorRing;                            // replaces the code-drawn ring (and hides the dot)
+            // 2026-12-01 Memory Farm: no cursor of the screen's own; the player's floor marker (PlayerRingArt) is the only ring.
+            public bool HideCursors;
             public Action<RectTransform, int> PadVanished;       // pad k's root, at the moment it has shrunk to nothing
             public Action<int> PadStepped;                       // pad k: a player without a pad started holding it
             public Action<int> PadClaimed;                       // pad k: a player's hold finished and the pad is theirs
@@ -281,7 +283,7 @@ namespace Deepspace
         void ShowCursor(int z, Vector2? at)
         {
             if (cursors[z] == null) return;
-            cursors[z].gameObject.SetActive(at.HasValue);
+            cursors[z].gameObject.SetActive(at.HasValue && !style.HideCursors);
             if (!at.HasValue) return;
             cursors[z].anchorMin = cursors[z].anchorMax = at.Value; cursors[z].anchoredPosition = Vector2.zero;
             var col = playerPad[z] >= 0 ? style.PadColor(playerPad[z]) : Color.white;

@@ -56,6 +56,8 @@ namespace Deepspace
             MemoryFarmQuestionLayout.Apply(questionPanel, questionText, timerRail, height);
             answerBoard = new MemoryFarmAnswerBoard(questionText, questionPanel);
             prototypeHud.LayOutScoresAlongTop(height);
+            prototypeHud.ApplyGameSkin(height);   // 2026-12-01 game UI set: coloured headers and score boxes
+            ApplyResultSkin();                    // and the result screen (MemoryFarmGameManager.ResultSkin)
         }
 
         void DressFloorSigns()
@@ -77,7 +79,12 @@ namespace Deepspace
         // no clips in Resources/MenuIntro/Memory Farm it adds nothing and the panel keeps its still picture.
         void ApplyMenuArt()
         {
-            MenuIntroVideo.Attach(cutsceneMenuPanel, "Memory Farm", true, MemoryFarmTheme.Meadow);
+            // 2026-12-01: the start page's farm picture moves (Resources/MenuIntro/Memory Farm/Intro-Loop-Wall, a 6 s seamless
+            // loop made in Fortal Studio from BGWall_MM squeezed to 21:9; the wall stretches it back out). Until its first
+            // frame is ready nothing covers the still picture, so there is no coloured flash.
+            MenuIntroVideo.Attach(cutsceneMenuPanel, "Memory Farm", true, Color.clear);
+            // The logo and its tagline bar over the start page, gently breathing (2026-12-01).
+            if (Application.isPlaying) MenuLogo.Attach(cutsceneMenuPanel, MemoryFarmTheme.Black != null ? MemoryFarmTheme.Black : questionText != null ? questionText.font : null);
         }
 
 #if UNITY_EDITOR
@@ -376,7 +383,8 @@ namespace Deepspace
             // A drawn sign has no flat fill to recolour, so the state tints the drawing.
             if (plate.fill != null && !plate.fill.enabled && plate.frame != null)
             {
-                plate.frame.color = fill;
+                // The floor card is drawn white (2026-12-01 floor mock-up): a plain open card stays white, not cream.
+                plate.frame.color = fill == MemoryFarmTheme.Cream ? Color.white : fill;
                 if (text != null) text.color = look == ChoiceLook.Correct ? MemoryFarmTheme.Cream : look == ChoiceLook.Wrong ? MemoryFarmTheme.InkSoft : MemoryFarmTheme.Ink;
                 return;
             }
@@ -389,30 +397,6 @@ namespace Deepspace
         // Result rows follow the sorted sibling order (UpdateScorePanel sorts them); the top score rows are lit straw.
         // The rows' own parent ("Panel == Player Score"): the scene's resultScorePanel reference points at the board above it.
         RectTransform ResultRowsPanel => resultPanel != null ? FindRectIn(resultPanel, "Panel == Player Score") : null;
-
-        void LayoutResultRows(bool live)
-        {
-            var panel = ResultRowsPanel;
-            if (panel == null) return;
-            var rows = new List<RectTransform>();
-            foreach (Transform child in panel)
-                if (child.gameObject.activeSelf && ParseResultPlayerIndex(child.name) >= 0) rows.Add((RectTransform)child);
-            if (rows.Count == 0) return;
-            int top = 0;
-            if (live) foreach (var p in players) top = Mathf.Max(top, p.Score);
-            // Two or three players get taller rows; the block is centred in the poster either way.
-            float pitch = Mathf.Min(.25f, 1f / rows.Count), blockTop = .5f + pitch * rows.Count * .5f;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                float y = blockTop - pitch * i;
-                UiThemeKit.Place(rows[i], 0, y - pitch * .84f, 1, y);
-                var plate = UiThemeKit.FindPlate(rows[i], "Row");
-                if (plate == null) continue;
-                bool lead = live && top > 0 && PlayerScore(ParseResultPlayerIndex(rows[i].name)) == top;
-                if (plate.fill != null) plate.fill.color = lead ? MemoryFarmTheme.Straw : i % 2 == 0 ? MemoryFarmTheme.Cream : MemoryFarmTheme.CreamEdge;
-                if (plate.trim != null) plate.trim.enabled = lead;
-            }
-        }
 
         // Menu hint and floor Start breathe; nothing here changes game state.
         // ---------------------------------------------------------------- helpers

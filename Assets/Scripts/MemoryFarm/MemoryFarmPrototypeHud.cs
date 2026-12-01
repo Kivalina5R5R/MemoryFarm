@@ -24,6 +24,17 @@ namespace Deepspace
         [SerializeField] TMP_FontAsset themeBlack, themeBold;
 
         UiThemeKit.Plate watchPlate, answerPlate, wallWatchPlate;
+
+        // 2026-12-01 game UI set (Memory Farm UI mock-up GamePlayEX): each tag is a player-colour header with the name and a
+        // cream score box under it, three tags left of the top plank and three right of it. Set by ApplyGameSkin.
+        bool gameSkin;
+        // The prefab row of tags (WallPlayerTags) when it exists; the code-built tags below are the fallback.
+        WallPlayerTags wallTags;
+        const float SkinStripBottom = .79f, SkinStripTop = .965f, SkinTagWidth = .062f;
+        // Tag centres: Players 1-3 from the far left, Players 4-6 right of the plank (mock-up GamePlayEX).
+        static readonly float[] LeftSlots = { .066f, .194f, .311f }, RightSlots = { .689f, .817f, .934f };
+        static readonly string[] HeaderArt = { "Player_Red", "Player_Blue", "Player_Yellow", "Player_Green", "Player_Purple", "Player_Pink" };
+        static readonly Vector2 HeaderBorder = new(70f, 70f), ScoreBoxBorder = new(110f, 110f);
         // 2026-11-27 "เอาคำตรงจอพื้นไปอยู่จอกำแพงด้านล่าง จอพื้นควรไม่มีอะไร": the Watch line moved to a sign along the bottom of
         // the wall, since players hardly look down; the floor sign stays hidden. Built at runtime on first use.
         TMP_Text wallWatch;
@@ -36,6 +47,9 @@ namespace Deepspace
         public TMP_FontAsset ThemeBlack => themeBlack;
         public TMP_FontAsset ThemeBold => themeBold;
         public void SetFonts(TMP_FontAsset black, TMP_FontAsset bold) { themeBlack = black; themeBold = bold; }
+        // The wall panel the HUD's tags and Watch line sit on (the Editor puts the WallPlayerTags prefab here).
+        public RectTransform WallRoot => scoreStrip != null ? scoreStrip.parent as RectTransform : null;
+
         public bool Built => scoreStrip != null && tags != null && tags.Length == 6 && tags[0] != null;
 
         public void Build(RectTransform wall, RectTransform floor, TMP_Text template)
@@ -148,7 +162,16 @@ namespace Deepspace
                 answerInstruction.gameObject.SetActive(false);
                 UiThemeKit.Sync(answerPlate, answerInstruction);
             }
-            scoreStrip.gameObject.SetActive(question || reveal);
+            // 2026-12-01: the scores stay up through the whole round - the walk, the counts, the question, the reveal, the rule
+            // card and the minigame - as in the Memory Farm UI mock-ups.
+            bool playing = question || reveal || phase == "Watch" || phase == "Countdown" || phase == "Rule" || phase == "Minigame";
+            if (wallTags != null)
+            {
+                scoreStrip.gameObject.SetActive(false);
+                wallTags.gameObject.SetActive(playing);
+                wallTags.SetCount(count);
+            }
+            else scoreStrip.gameObject.SetActive(gameSkin ? playing : question || reveal);
             floorWatch.gameObject.SetActive(false);
             UiThemeKit.Sync(watchPlate, floorWatch);
             EnsureWallWatch();
@@ -158,6 +181,8 @@ namespace Deepspace
                 UiThemeKit.Sync(wallWatchPlate, wallWatch);
             }
             count = Mathf.Clamp(count, 1, 6);
+            if (wallTags != null) return;
+            if (gameSkin) { PlaceSkinnedTags(count); return; }
             // Whatever the player count, the row as a whole stays centred on the wall.
             float rowWidth = TagPitch * (count - 1) + TagWidth, start = .5f - rowWidth * .5f;
             float scoreRight = reveal ? ScoreRightWithVerdict : ScoreRight;
@@ -177,13 +202,20 @@ namespace Deepspace
         // label is the name on the tag (the launcher's customer name, 2026-11-27); empty shows "Player N".
         public void SetPlayer(int index, int score, Color color, string verdict, string label = null)
         {
+            // 2026-12-01 "เอา correct และ missed ออก": the tags show no CORRECT / MISSED / ABSENT line any more.
+            verdict = "";
+            if (wallTags != null)
+            {
+                wallTags.SetPlayer(index, string.IsNullOrEmpty(label) ? $"Player {index + 1}" : label, score, verdict);
+                return;
+            }
             if (tags == null || index < 0 || index >= tags.Length || tags[index] == null) return;
             if (tagNames[index] != null)
             {
                 tagNames[index].text = string.IsNullOrEmpty(label) ? $"Player {index + 1}" : label;
                 // A launcher name never runs past the band: it shrinks first, then ends in "…".
                 tagNames[index].overflowMode = TextOverflowModes.Ellipsis;
-                tagNames[index].color = MemoryFarmTheme.InkOn(color);
+                tagNames[index].color = gameSkin ? Color.white : MemoryFarmTheme.InkOn(color);
             }
             if (tagBands[index] != null && tagBands[index].fill != null) tagBands[index].fill.color = color;
             if (tagScores[index] != null) tagScores[index].text = score.ToString();
@@ -223,20 +255,104 @@ namespace Deepspace
                 answerInstruction.transform.localScale = Vector3.one * (reveal && answerInstruction.gameObject.activeInHierarchy ? 1 + .04f * pulse : 1);
         }
 
-        // The wall's Watch sign: a cream board across the bottom middle of the wall, over the parade's scenery.
+        // The new look for the tags: the drawn ear tags are hidden and each gets the mock-up's header and score box. Runs once
+        // at start-up, after LayOutScoresAlongTop, over baked and freshly built tags alike.
+        public void ApplyGameSkin(float wallHeight)
+        {
+            if (gameSkin || scoreStrip == null || tags == null) return;
+            gameSkin = true;
+            // The copy placed in the scene (adjusted by hand on the wall) wins; without one the prefab is put on the wall here.
+            wallTags = WallRoot != null ? WallRoot.GetComponentInChildren<WallPlayerTags>(true) : null;
+            if (wallTags != null)
+            {
+                wallTags.gameObject.SetActive(false);
+                scoreStrip.gameObject.SetActive(false);
+                return;
+            }
+            var prefab = Resources.Load<WallPlayerTags>(WallPlayerTags.ResourcePath);
+            if (prefab != null && scoreStrip.parent is RectTransform wall)
+            {
+                wallTags = Instantiate(prefab, wall, false);
+                wallTags.name = "Wall Player Tags";
+                var rect = (RectTransform)wallTags.transform;
+                UiThemeKit.Stretch(rect, 0);
+                rect.SetAsLastSibling();
+                wallTags.FitWall(wallHeight);
+                wallTags.gameObject.SetActive(false);
+                scoreStrip.gameObject.SetActive(false);
+                return;
+            }
+            UiThemeKit.Place(scoreStrip, 0, SkinStripBottom, 1, SkinStripTop);
+            for (int i = 0; i < tags.Length; i++)
+            {
+                if (tags[i] == null) continue;
+                HidePlate(tagPlates[i]);
+                HidePlate(tagBands[i]);
+                var box = GameUiArt.Sliced(tags[i], "Score box", "ScoreBox", ScoreBoxBorder, wallHeight, .1f, 0f, .9f, .7f);
+                var header = GameUiArt.Sliced(tags[i], "Header", HeaderArt[i], HeaderBorder, wallHeight, 0f, .58f, 1f, 1f);
+                box.transform.SetAsLastSibling();
+                header.transform.SetAsLastSibling();
+                float strip = (SkinStripTop - SkinStripBottom) * wallHeight;
+                Reparent(tagNames[i], tags[i], .07f, .61f, .93f, .97f, strip * .27f, Color.white);
+                Reparent(tagScores[i], tags[i], .15f, .04f, .85f, .56f, strip * .44f, MemoryFarmTheme.Ink);
+                Reparent(tagVerdicts[i], tags[i], -.2f, -.3f, 1.2f, -.02f, strip * .17f, MemoryFarmTheme.Grass);
+            }
+        }
+
+        static void HidePlate(UiThemeKit.Plate plate)
+        {
+            if (plate == null) return;
+            foreach (var graphic in new[] { plate.frame, plate.fill, plate.trim, plate.glow, plate.gloss })
+                if (graphic != null) graphic.enabled = false;
+        }
+
+        static void Reparent(TMP_Text text, RectTransform tag, float left, float bottom, float right, float top, float size, Color color)
+        {
+            if (text == null) return;
+            text.rectTransform.SetParent(tag, false);
+            UiThemeKit.Place(text.rectTransform, left, bottom, right, top);
+            UiThemeKit.Size(text, size, .45f);
+            text.alignment = TextAlignmentOptions.Center;
+            MemoryFarmTheme.StyleText(text, true, color, 0, default, 1);
+            text.transform.SetAsLastSibling();
+        }
+
+        // Fallback when the WallPlayerTags prefab is missing; the same middle-out filling as the prefab.
+        void PlaceSkinnedTags(int count)
+        {
+            int left = Mathf.Min(LeftSlots.Length, (count + 1) / 2);
+            for (int i = 0; i < tags.Length; i++)
+            {
+                if (tags[i] == null) continue;
+                bool active = i < count;
+                tags[i].gameObject.SetActive(active);
+                if (!active) continue;
+                float centre = i < left ? LeftSlots[LeftSlots.Length - left + i] : RightSlots[i - left];
+                UiThemeKit.Place(tags[i], centre - SkinTagWidth * .5f, 0, centre + SkinTagWidth * .5f, 1);
+            }
+        }
+
+        // The wall's Watch line along the bottom (2026-12-01 Memory Farm UI mock-up): spaced white words on a soft dark band
+        // that fades out at its ends, over the parade's scenery.
         void EnsureWallWatch()
         {
             if (wallWatch != null || scoreStrip == null || !(scoreStrip.parent is RectTransform wall)) return;
-            float u = Mathf.Max(1, wall.rect.height) / WallDesignHeight;
-            wallWatchPlate = MemoryFarmTheme.Sign(wall, "Wall Watch sign", MemoryFarmTheme.Cream, u, true, false, 34, 12);
-            UiThemeKit.Place(wallWatchPlate.rect, .27f, .035f, .73f, .135f);
-            wallWatch = Text(wall, "Memory Farm == Wall Watch Instruction", .29f, .045f, .71f, .125f, 96 * u);
-            MemoryFarmTheme.StyleText(wallWatch, true, MemoryFarmTheme.Ink, 0, default, 3);
-            wallWatch.text = WatchLine;
-            wallWatchPlate.rect.SetAsLastSibling();
+            float h = Mathf.Max(1, wall.rect.height);
+            var band = GameUiArt.Picture(wall, "Wall Watch band", "WatchStrip", .14f, 0f, .86f, .1f);
+            wallWatchPlate = new UiThemeKit.Plate { rect = band.rectTransform };
+            wallWatch = Text(wall, "Memory Farm == Wall Watch Instruction", .2f, .012f, .8f, .082f, h * .042f);
+            MemoryFarmTheme.StyleText(wallWatch, true, Color.white, 0, default, 0);
+            // A fixed size with gentle letter spacing and real word gaps: large spacing on an auto-sized line spread the
+            // letters unevenly and ate the spaces ("FARMERSAND", fixed 2026-12-01).
+            wallWatch.enableAutoSizing = false;
+            wallWatch.fontSize = h * .038f;
+            wallWatch.characterSpacing = 8f;
+            wallWatch.wordSpacing = 25f;
+            wallWatch.text = WatchLine.ToUpperInvariant();
+            band.rectTransform.SetAsLastSibling();
             wallWatch.transform.SetAsLastSibling();
             wallWatch.gameObject.SetActive(false);
-            wallWatchPlate.rect.gameObject.SetActive(false);
+            band.gameObject.SetActive(false);
         }
 
         static RectTransform Rect(Transform parent, string name, float left, float bottom, float right, float top)

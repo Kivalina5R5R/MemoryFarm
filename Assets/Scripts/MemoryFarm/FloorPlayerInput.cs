@@ -142,7 +142,7 @@ namespace Deepspace
             if (!TryGetPlayer(slot, out UWBPlayerController player)) return;
 
             TagCircle circle = player.GetComponentInChildren<TagCircle>(true);
-            if (circle != null) circle.color = color;
+            if (circle != null) PlayerRingArt.Dress(circle, color);
         }
 
         // Simulation only: places the player by hand. Vector3 is a world position; its height is ignored.

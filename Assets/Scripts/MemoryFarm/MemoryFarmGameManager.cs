@@ -217,6 +217,8 @@ namespace Deepspace
 
         MemoryFarmPrototypeHud prototypeHud;
         MemoryFarmAnswerPictures answerPictures;
+        MemoryFarmChoiceCounts choiceCounts;
+        readonly int[] choicePlayerCounts = new int[6];
         MemoryFarmModelStage modelStage;
         CountdownNumber countdownNumber;
         GameState state;
@@ -331,6 +333,7 @@ namespace Deepspace
                     UpdateSetSceneChange();
                     break;
                 case GameState.Result:
+                    UpdateResultMotion(dt);
                     stateTimer -= dt;
                     if (stateTimer <= 0f) { ShowMenu(); return; }
                     break;
@@ -491,12 +494,16 @@ namespace Deepspace
             floorPlayers = new FloorPlayerInput(playerSpawner, FindFirstObjectByType<UWBManager>(FindObjectsInactive.Include));
         }
 
-        void ResetGame()
+        // keepWallMenu: START from the launcher (or P) leaves the wall's start page up while the pads come out on the floor.
+        // Hiding it and showing it again in the same frame restarted its background video (back to frame 0, the still
+        // picture showing until a frame decoded) and the logo's breathing, which made the wall jerk (bug fixed 2026-12-01).
+        void ResetGame(bool keepWallMenu = false)
         {
             ShowFarmOutside();
             ClearParadeViews();
             gameStarted = true;
-            SetMenuVisible(false);
+            if (keepWallMenu) SetPanelVisible(gameplayMenuPanel, false);
+            else SetMenuVisible(false);
             foreach (var player in players) player.Reset(PlayerStartLocal(player.Index));
             currentSet = 1;
             currentSection = 1;
@@ -891,6 +898,7 @@ namespace Deepspace
             if (question == null)
             {
                 foreach (var player in players) player.AnswerIndex = -1;
+                choiceCounts?.Hide();
                 return;
             }
 
@@ -921,6 +929,18 @@ namespace Deepspace
                 player.AnswerIndex = zone;
             }
             if (state == GameState.Question) firstAnswerRead = false;
+            ShowChoiceCounts();
+        }
+
+        // The farmer face and "X<n>" on each floor card: how many players stand on that answer now.
+        void ShowChoiceCounts()
+        {
+            if (question == null || choiceImages.Count == 0) { choiceCounts?.Hide(); return; }
+            choiceCounts ??= new MemoryFarmChoiceCounts(choiceImages, choiceTexts.Count > 0 && choiceTexts[0] != null ? choiceTexts[0].font : null);
+            System.Array.Clear(choicePlayerCounts, 0, choicePlayerCounts.Length);
+            foreach (var player in players)
+                if (player.AnswerIndex >= 0 && player.AnswerIndex < choicePlayerCounts.Length) choicePlayerCounts[player.AnswerIndex]++;
+            choiceCounts.Show(choicePlayerCounts, question.Choices.Length);
         }
 
         // B: every player on the floor (not dropped) has WALKED INTO an answer since the question appeared, nobody moved for
@@ -1090,6 +1110,7 @@ namespace Deepspace
             if (winnerText != null) winnerText.text = ResultWinnerLine(winner);
             UpdateScorePanels(true);
             LayoutResultRows(true);
+            StartResultMotion();
             int replayTop = 0;
             foreach (var player in players) if (winner != null && player.Score == winner.Score) replayTop++;
             ReplayLog.EndSession("completed", winner != null && replayTop == 1 ? new[] { winner.Index } : new int[0], ReplayScores());
@@ -1144,7 +1165,7 @@ namespace Deepspace
                 };
                 int farmers = parade.Count > 0 ? parade.Count : FarmersThisSet();
                 int farmersSeen = state == GameState.Watch ? Mathf.Min(walkingIndex + 1, farmers) : farmers;
-                topBar.Show($"SET {currentSet}/{(int)setCount}", middle, $"{farmersSeen}/{farmers}");
+                topBar.Show($"SET {currentSet}-{(int)setCount}", middle, $"{farmersSeen}/{farmers}");   // "SET 1-5" as in the UI mock-up
             }
 
             if (state == GameState.Reveal && question != null)
@@ -1497,7 +1518,8 @@ namespace Deepspace
         static void SetScoreText(Transform root, int score, bool resultFormat)
         {
             var scoreText = FindTMPIn(root, "Text (TMP) == Score") ?? FindTMPIn(root, "Player Score") ?? FindTMPIn(root, "Score");
-            if (scoreText != null) scoreText.text = score.ToString(resultFormat ? "0000" : "00");
+            // 2026-12-01 "ตัว P ไม่ต้องเอามา ใส่แค่เลข": the result shows the bare number (it counts up there, ResultSkin).
+            if (scoreText != null) scoreText.text = resultFormat ? score.ToString() : score.ToString("00");
         }
 
         static RectTransform FindRect(string name)
@@ -1507,13 +1529,14 @@ namespace Deepspace
             return null;
         }
 
-        // Same fixed 6-color palette BossSlayerGameManager's own PlayerColor
-        // uses — kept identical rather than inventing a separate one, so a
-        // given player index reads as the same color across every game in
-        // this installation.
+        static Color Hex(int rgb) => UiThemeKit.Rgb(rgb);
+
+        // A player's colour, everywhere in Memory Farm (it used to be Boss Slayer's palette, until the 2026-12-01 UI set).
         static Color PlayerColor(int index)
         {
-            Color[] colors = { Color.cyan, Color.green, Color.yellow, new(1f, 0.35f, 1f), new(1f, 0.45f, 0.65f), new(0.6f, 0.25f, 0.9f) };
+            // 2026-12-01: the header colours of the Memory Farm UI set (GameUi/Player_*), so a player's floor circle, pad and
+            // wall tag match: red, blue, yellow, green, purple, pink.
+            Color[] colors = { Hex(0xD34D38), Hex(0x28A3C6), Hex(0xF3A72F), Hex(0x3CC055), Hex(0x6332A5), Hex(0xC76993) };
             return colors[Mathf.Clamp(index, 0, colors.Length - 1)];
         }
 

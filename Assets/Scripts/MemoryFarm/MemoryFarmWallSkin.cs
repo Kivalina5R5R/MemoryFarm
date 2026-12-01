@@ -26,24 +26,34 @@ namespace Deepspace
             { "board", new Vector2(60, 60) }, { "ribbon", new Vector2(80, 45) }, { "plank", new Vector2(75, 70) },
             { "straw", new Vector2(60, 60) }, { "rail", new Vector2(92, 88) }, { "fill", new Vector2(68, 64) },
             { "tag", new Vector2(70, 70) }, { "floor_sign", new Vector2(70, 70) },
+            // 2026-12-01 game UI set (ART/Resources/MemoryFarm/GameUi, from the Memory Farm UI mock-ups).
+            { GameCard, new Vector2(130, 130) }, { GameDarkPill, new Vector2(72, 70) }, { GameResultCard, new Vector2(130, 130) },
+            { GameResultTitle, new Vector2(30, 30) }, { GameTimerTrack, new Vector2(20, 18) }, { GameTimerFill, new Vector2(20, 18) },
+            { FloorSignPiece, new Vector2(110, 110) },
         };
+
+        // 2026-12-01 "เอา asset ไปใส่แบบรูปตัวอย่าง": the new set replaces the boards, ribbons, poster and timer. A piece with a
+        // folder in its name loads from Resources/MemoryFarm/<piece>, the older ones from WallUi.
+        const string GameCard = "GameUi/Card", GameDarkPill = "GameUi/DarkPill", GameResultCard = "GameUi/ResultCard",
+            GameResultTitle = "GameUi/ResultTitle", GameTimerTrack = "GameUi/TimerTrack", GameTimerFill = "GameUi/TimerFill";
 
         static readonly Dictionary<string, Look> Plates = new()
         {
-            { "Question board", new Look("board", 1.2f) }, { "Set clear poster", new Look("board", 1.2f) },
-            { "Result poster", new Look("board", 1.2f) }, { "Sign", new Look("board", 1.2f) },
-            { "Rule poster", new Look("board", 1.2f) }, { "Minigame poster", new Look("board", 1.2f) },
-            { "Set ribbon", new Look("ribbon", 1f) }, { "Set clear ribbon", new Look("ribbon", 1f) },
-            { "Rule ribbon", new Look("ribbon", 1f) }, { "Minigame ribbon", new Look("ribbon", 1f) },
-            { "Result title plank", new Look("plank", .8f) },
+            { "Question board", new Look(GameCard, 1f) }, { "Set clear poster", new Look(GameCard, 1f) },
+            { "Result poster", new Look(GameResultCard, 1f) }, { "Sign", new Look("board", 1.2f) },
+            { "Rule poster", new Look(GameCard, 1f) }, { "Minigame poster", new Look(GameCard, 1f) },
+            { "Set ribbon", new Look("ribbon", 1f) }, { "Set clear ribbon", new Look(GameDarkPill, 1f) },
+            { "Rule ribbon", new Look(GameDarkPill, 1f) }, { "Minigame ribbon", new Look(GameDarkPill, 1f) },
+            { "Result title plank", new Look(GameResultTitle, 1f) },
             { "Answer sign", new Look("straw", 1.2f) }, { "Tag", new Look("tag", 1.5f) },
         };
 
-        const float TimerPixelsPerUnit = 1.2f;
-        // The rail picture's outline on the wall; the gauge fits inside it.
-        const float TimerInset = 13f;
-        const string FloorSignPiece = "floor_sign";
-        const float FloorSignPixelsPerUnit = 1.2f;
+        const float TimerPixelsPerUnit = 1f;
+        // The new track has no drawn outline: the gauge fills it edge to edge.
+        const float TimerInset = 0f;
+        // 2026-12-01 "เปลี่ยน UI ของจอพื้น": the floor answer cards are the tall white card with the dark rim from the floor mock-up.
+        const string FloorSignPiece = "GameUi/FloorCard";
+        const float FloorSignPixelsPerUnit = 1f;
 
         readonly Dictionary<string, Sprite> sprites = new();
 
@@ -80,8 +90,8 @@ namespace Deepspace
         public void DressTimer(Image rail, Image gauge, float wallHeight)
         {
             float u = wallHeight / WallDesignHeight;
-            var railSprite = SlicedSprite("rail");
-            var gaugeSprite = SlicedSprite("fill");
+            var railSprite = SlicedSprite(GameTimerTrack);
+            var gaugeSprite = SlicedSprite(GameTimerFill);
             if (rail == null || railSprite == null) return;
             Show(rail, railSprite, TimerPixelsPerUnit / u, Color.white);
             var sliding = rail.transform.Find("Sliding Area") as RectTransform;
@@ -138,7 +148,7 @@ namespace Deepspace
         Sprite SlicedSprite(string piece)
         {
             if (sprites.TryGetValue(piece, out var cached)) return cached;
-            var art = Resources.Load<Texture2D>(ArtFolder + piece);
+            var art = Resources.Load<Texture2D>(piece.Contains("/") ? "MemoryFarm/" + piece : ArtFolder + piece);
             var slice = Slices[piece];
             var sprite = art != null ? CreateSprite(art, new Vector4(slice.x, slice.y, slice.x, slice.y)) : null;
             sprites[piece] = sprite;

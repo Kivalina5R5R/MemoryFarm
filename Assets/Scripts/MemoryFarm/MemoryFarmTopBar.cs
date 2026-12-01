@@ -3,65 +3,59 @@ using UnityEngine;
 
 namespace Deepspace
 {
-    // The three ribbons along the top of the wall during play: the set on the left, the question in the middle and the farmer
-    // count on the right. The middle one is the panel's own ribbon and text, moved; the side ones are copies of them.
+    // The top of the wall during play (2026-12-01, from the Memory Farm UI mock-up GamePlayEX): a cream plank in the middle
+    // with the question ("QUESTION 1/5"), and the dark set pill with its chicken on the plank's upper left ("SET 1-5"). The
+    // plank's text is the panel's own set text, moved; the pill's is a copy of it. The old ribbons are hidden.
     public sealed class MemoryFarmTopBar
     {
         const string RibbonName = "Set ribbon";
-        const float Bottom = .861f, Top = .995f;
-        // The barn doors cover the wall up to .067 on the left and from .941 on the right, so the side ribbons start inside that.
-        const float SideLeft = .075f, SideWidth = .121f;
-        const float MiddleLeft = .275f, MiddleRight = .725f;
-        const float TextSize = .08f;
-        // Keeps the words clear of the ribbon's notched ends and its outline.
-        const float TextInsetX = .012f, TextInsetY = .018f;
+        // 2026-12-01 "ขยับป้ายขึ้นอีกหน่อย": raised .06 of the wall from the mock-up's place.
+        const float PlankLeft = .404f, PlankBottom = .794f, PlankRight = .596f, PlankTop = .899f;
+        const float PillLeft = .41f, PillBottom = .872f, PillTop = .942f;
+        // The pill picture: the chicken takes its left part, the words go on the dark bar to its right.
+        const float PillWidthOfHeight = 595f / 162f, PillTextFrom = .29f, PillTextTo = .95f;
+        const float PlankTextSize = .05f, PillTextSize = .044f;
+        static readonly Vector2 PlankBorder = new(115f, 100f);
 
-        readonly TMP_Text setLabel, middleLabel, countLabel;
+        readonly TMP_Text setLabel, middleLabel;
 
-        MemoryFarmTopBar(TMP_Text set, TMP_Text middle, TMP_Text count)
+        MemoryFarmTopBar(TMP_Text set, TMP_Text middle)
         {
             setLabel = set;
             middleLabel = middle;
-            countLabel = count;
         }
 
-        // Lays the ribbons out on panel, or returns null when its ribbon or text is missing.
+        // Lays the bar out on panel, or returns null when its ribbon or text is missing.
         public static MemoryFarmTopBar Build(RectTransform panel, TMP_Text text, float wallHeight)
         {
             var ribbon = panel != null ? panel.Find(RibbonName) as RectTransform : null;
             if (ribbon == null || text == null) return null;
+            ribbon.gameObject.SetActive(false);
 
-            float size = wallHeight * TextSize;
-            var set = Copy(panel, ribbon, text, "Set");
-            var count = Copy(panel, ribbon, text, "Count");
-            Lay(panel, ribbon, text, MiddleLeft, MiddleRight, size);
-            Lay(panel, set.ribbon, set.label, SideLeft, SideLeft + SideWidth, size);
-            Lay(panel, count.ribbon, count.label, 1f - SideLeft - SideWidth, 1f - SideLeft, size);
-            return new MemoryFarmTopBar(set.label, text, count.label);
+            var plank = GameUiArt.Sliced(panel, "Topic plank", "TopicPlank", PlankBorder, wallHeight, PlankLeft, PlankBottom, PlankRight, PlankTop);
+            plank.transform.SetAsLastSibling();
+            UiThemeKit.PlaceText(text, panel, PlankLeft + .012f, PlankBottom + .012f, PlankRight - .012f, PlankTop - .012f, wallHeight * PlankTextSize);
+            MemoryFarmTheme.StyleText(text, true, MemoryFarmTheme.Ink, 0, default, 2);
+            text.transform.SetAsLastSibling();
+
+            float wallWidth = Mathf.Max(1f, panel.rect.width);
+            float pillRight = PillLeft + (PillTop - PillBottom) * wallHeight * PillWidthOfHeight / wallWidth;
+            var pill = GameUiArt.Picture(panel, "Set pill", "SetPill", PillLeft, PillBottom, pillRight, PillTop);
+            pill.transform.SetAsLastSibling();
+            var set = Object.Instantiate(text, panel);
+            set.name = "Text == Set pill";
+            float from = Mathf.Lerp(PillLeft, pillRight, PillTextFrom), to = Mathf.Lerp(PillLeft, pillRight, PillTextTo);
+            UiThemeKit.PlaceText(set, panel, from, PillBottom + .006f, to, PillTop - .006f, wallHeight * PillTextSize);
+            MemoryFarmTheme.StyleText(set, true, MemoryFarmTheme.Cream, 0, default, 3);
+            set.transform.SetAsLastSibling();
+            return new MemoryFarmTopBar(set, text);
         }
 
-        static (RectTransform ribbon, TMP_Text label) Copy(RectTransform panel, RectTransform ribbon, TMP_Text text, string name)
-        {
-            var ribbonCopy = Object.Instantiate(ribbon, panel);
-            ribbonCopy.name = RibbonName + " " + name;
-            ribbonCopy.SetAsLastSibling();
-            var textCopy = Object.Instantiate(text, panel);
-            textCopy.name = "Text == " + name;
-            textCopy.transform.SetAsLastSibling();
-            return (ribbonCopy, textCopy);
-        }
-
-        static void Lay(RectTransform panel, RectTransform ribbon, TMP_Text label, float left, float right, float size)
-        {
-            UiThemeKit.Place(ribbon, left, Bottom, right, Top);
-            UiThemeKit.PlaceText(label, panel, left + TextInsetX, Bottom + TextInsetY, right - TextInsetX, Top - TextInsetY, size);
-        }
-
+        // count is no longer shown (the mock-up's top bar has no farmer count); it is kept so callers need not change.
         public void Show(string set, string middle, string count)
         {
             setLabel.text = set;
             middleLabel.text = middle;
-            countLabel.text = count;
         }
     }
 }

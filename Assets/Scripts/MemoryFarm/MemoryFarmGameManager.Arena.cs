@@ -11,7 +11,8 @@ namespace Deepspace
     //  - START: the menu no longer opens the game by itself. The web launcher's START (which takes the players' credit
     //    first) brings the player pads out on the floor at once. P stands in for the launcher's START
     //    (testing in the Editor and Simulation, and the staff's own START). Back at the menu, the next group needs START again.
-    //  - intro -> tutorial: when the menu video's intro ends, the "how to play" slides open by themselves.
+    //  - tutorial: the "how to play" slides open only from the launcher's TUTORIAL button, never by themselves
+    //    (2026-12-01 "how to play ไม่ต้องขึ้นตอนเปิดเกม ให้ขึ้นตอนกดจาก launcher เท่านั้น").
     //  - seats and names: which UWB tag plays as Player 1, 2, ... goes to the launcher, and each paying customer's name
     //    replaces "Player N" on the wall HUD tags, the result rows and the winner line.
     //  - scores: when the result shows, each player's score goes to the launcher by tag, the best memory starred.
@@ -23,7 +24,7 @@ namespace Deepspace
         [SerializeField] bool waitForArenaStart = true;
 
         const float ArenaSeatCheckSeconds = .5f;
-        bool arenaStartPressed, introTutorialAsked;
+        bool arenaStartPressed;
         float nextArenaSeatCheck;
         int[] arenaSeats = new int[0];
 
@@ -47,18 +48,18 @@ namespace Deepspace
             if (!IsWaitingForArenaStart) return;
             arenaStartPressed = true;
             Debug.Log("[MemoryFarmArena] START (launcher or P): the player pads come out", this);
-            ResetGame();
-            if (PadsActive) SetPanelVisible(cutsceneMenuPanel, true);
+            // The wall's start page stays as it is (no hide and show), so its video and logo keep moving smoothly.
+            ResetGame(true);
+            if (!PadsActive) HideWallMenuAfterPads();
         }
 
         // The pads are done: the wall leaves its menu for the game.
         void HideWallMenuAfterPads() => SetPanelVisible(cutsceneMenuPanel, false);
 
-        // Back at the menu: the next group pays again, and the tutorial follows the intro again.
+        // Back at the menu: the next group pays again.
         void ResetArenaMenu()
         {
             arenaStartPressed = false;
-            introTutorialAsked = false;
         }
 
         // From UpdateAutoStart: true while the menu still waits for START. P presses it here.
@@ -78,15 +79,9 @@ namespace Deepspace
             return keyboard != null && keyboard.pKey.wasPressedThisFrame;
         }
 
-        // Every frame, from Update: the tutorial after the intro, and twice a second the seats and names.
+        // Every frame, from Update: twice a second the seats and names.
         void TickArena()
         {
-            if (!gameStarted && !introTutorialAsked && MenuVideoDone())
-            {
-                introTutorialAsked = true;
-                FortalArenaRemote.OpenTutorialAfterIntro();
-            }
-
             if (Time.unscaledTime < nextArenaSeatCheck) return;
             nextArenaSeatCheck = Time.unscaledTime + ArenaSeatCheckSeconds;
             ReportArenaSeats();

@@ -205,7 +205,6 @@ namespace Deepspace
             // (shared PlayerPadSelect); when the pads and their particles are done the countdown runs and then the first parade.
             StartPlayerPads(count, () =>
             {
-                HideWallMenuAfterPads();      // the wall kept its menu while the pads were up (.Arena.cs)
                 floorPlayers?.LockRoster();   // into the stage: nobody new joins until the next game
                 // Anyone who walked off before the stage starts plays on their return; the others need not wait for them.
                 for (int i = 0; i < players.Count && i < participant.Length; i++)
@@ -222,6 +221,10 @@ namespace Deepspace
             });
         }
 
+        // The barn's way in: an airy riser climbs with the camera's zoom, and the sparkle peaks as the white covers the wall
+        // (MemoryFarmBarnInterior: 3.2 s of road, the white rising over its last 0.8 s).
+        const float BarnSparkleDelay = 2.4f;
+
         [Tooltip("Countdown after the player pads, before the first parade.")]
         [SerializeField, Min(0f)] float afterPadsCountdownSeconds = 3f;
         [Tooltip("Editor with the mouse as P1: show the player pads and let the mouse pick.")]
@@ -236,8 +239,6 @@ namespace Deepspace
         {
             Folder = "MemoryFarm/PlayerSelect",
             NumberInk = new Color(.357f, .239f, .145f),
-            BarColor = new Color(.373f, .659f, .31f),
-            WellColor = new Color(.937f, .886f, .769f),
         };
 
         // The pad screen's style (shared by Play and the Editor bake).
@@ -262,8 +263,10 @@ namespace Deepspace
                     EffectPlaying = () => farmVfx != null && farmVfx.FloorPlaying,
                     StyleText = (t, heading, face) => MemoryFarmTheme.StyleText(t, heading, face == MemoryFarmTheme.Ink ? face : face, .22f, MemoryFarmTheme.WoodDark, heading ? 6 : 3),
                 };
-                // Flat round pads with the number in the middle and a ring bar that shows while stood on (PlayerPadArt)
+                // Square cream cards with the number in the middle and a hold bar above each (PlayerPadArt)
                 PlayerPadArt.Apply(style, FarmPadLook, () => playArea);
+                // "ลบออกทิ้งได้เลยตัว player ใช้แค่อันใหม่อย่างเดียวพอ": only the new ring marks a player on the pad screen too.
+                style.HideCursors = true;
                 pads = PlayerPadSelect.Install(this, null, playArea, style);   // floor only
             }
             return pads;
@@ -273,9 +276,6 @@ namespace Deepspace
         static readonly int[] PadNoteSemitones = { 0, 2, 4, 7, 9, 12 };
         static float PadNotePitch(int pad) => Mathf.Pow(2f, PadNoteSemitones[pad % PadNoteSemitones.Length] / 12f);
 
-        // The barn's way in: an airy riser climbs with the camera's zoom, and the sparkle peaks as the white covers the wall
-        // (MemoryFarmBarnInterior: 3.2 s of road, the white rising over its last 0.8 s).
-        const float BarnSparkleDelay = 2.4f;
         // A set's change of place: the sparkle peaks as its white (0.5 s rise) covers the wall.
         const float SceneSparkleDelay = .1f;
 
@@ -324,6 +324,16 @@ namespace Deepspace
         {
             // Set 1 keeps the player-select meadow floor; the floor only changes from set 2's place on.
             floorScenery?.ShowMeadow();
+            // 2026-12-01 "ให้ logo ขยายแล้วหด ค่อยเลื่อนกล้อง": the wall kept its menu while the pads were up; its logo swells and
+            // shrinks away first, then the menu goes (the farm picture under it is the same view) and the camera walks the road in.
+            var logo = cutsceneMenuPanel != null ? cutsceneMenuPanel.GetComponent<MenuLogo>() : null;
+            if (logo != null) logo.PlayExit(() => WalkIntoBarn(arrived));
+            else WalkIntoBarn(arrived);
+        }
+
+        void WalkIntoBarn(System.Action arrived)
+        {
+            HideWallMenuAfterPads();
             if (barnInterior == null) { arrived(); return; }
             if (sfx != null) { sfx.Play(MemoryFarmSound.BarnRoad); sfx.Play(MemoryFarmSound.Sparkle, BarnSparkleDelay); }
             barnInterior.PlayEntrance(arrived);
