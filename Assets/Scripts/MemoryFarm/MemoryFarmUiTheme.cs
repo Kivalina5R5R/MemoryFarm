@@ -55,6 +55,8 @@ namespace Deepspace
             var timerRail = answerTimerScrollbar != null ? answerTimerScrollbar.transform as RectTransform : null;
             MemoryFarmQuestionLayout.Apply(questionPanel, questionText, timerRail, height);
             answerBoard = new MemoryFarmAnswerBoard(questionText, questionPanel);
+            if (Application.isPlaying && questionPanel != null && questionText != null)
+                QuestionCardBreath.Attach(questionPanel, MemoryFarmQuestionLayout.Board(questionPanel), questionText.rectTransform, timerRail, answerBoard.Row);
             prototypeHud.LayOutScoresAlongTop(height);
             prototypeHud.ApplyGameSkin(height);   // 2026-12-01 game UI set: coloured headers and score boxes
             ApplyResultSkin();                    // and the result screen (MemoryFarmGameManager.ResultSkin)
@@ -84,7 +86,27 @@ namespace Deepspace
             // frame is ready nothing covers the still picture, so there is no coloured flash.
             MenuIntroVideo.Attach(cutsceneMenuPanel, "Memory Farm", true, Color.clear);
             // The logo and its tagline bar over the start page, gently breathing (2026-12-01).
-            if (Application.isPlaying) MenuLogo.Attach(cutsceneMenuPanel, MemoryFarmTheme.Black != null ? MemoryFarmTheme.Black : questionText != null ? questionText.font : null);
+            if (Application.isPlaying) HearMenuLogo(MenuLogo.Attach(cutsceneMenuPanel, MemoryFarmTheme.Black != null ? MemoryFarmTheme.Black : questionText != null ? questionText.font : null));
+        }
+
+        void HearMenuLogo(MenuLogo logo)
+        {
+            if (logo == null) return;
+            // Taken off first, so dressing the menu twice does not play them twice.
+            logo.FallStarted -= PlayLogoIn;
+            logo.ExitStarted -= PlayLogoOut;
+            logo.FallStarted += PlayLogoIn;
+            logo.ExitStarted += PlayLogoOut;
+        }
+
+        void PlayLogoIn()
+        {
+            if (sfx != null) sfx.Play(MemoryFarmSound.LogoIn);
+        }
+
+        void PlayLogoOut()
+        {
+            if (sfx != null) sfx.Play(MemoryFarmSound.LogoOut);
         }
 
 #if UNITY_EDITOR

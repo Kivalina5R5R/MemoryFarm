@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Deepspace
 {
     // 2026-11-27, like Boss Slayer's BossArenaRemoteHooks: hands the project's FortalArenaRemote kit Memory Farm's
-    // "how to play" slides (TutorialSlides + TutorialShowcase.MemoryFarm) and the launcher's TH/EN (TutorialLanguage),
+    // "how to play" slides (TutorialSlides + TutorialShowcase) and the launcher's TH/EN (TutorialLanguage),
     // while a MemoryFarmGameManager is in the scene. The launcher's TUTORIAL opens the slides at the menu, BACK / NEXT
     // turn the pages, and the slides close themselves once the game starts. START, seats, names and scores go through
     // the game manager itself (MemoryFarmGameManager.Arena). It adds itself to the game manager as the scene loads, so
@@ -47,7 +47,7 @@ namespace Deepspace
             FortalArenaRemote.OpenTutorial = OpenTutorial;
             FortalArenaRemote.CloseTutorial = CloseTutorial;
             FortalArenaRemote.GetTutorialPage = () => TutorialSlides.Active != null ? TutorialSlides.Active.Page + 1 : 0;
-            FortalArenaRemote.GetTutorialPageCount = () => TutorialShowcase.MemoryFarm.pages.Length;
+            FortalArenaRemote.GetTutorialPageCount = () => TutorialShowcase.PageCount;
             FortalArenaRemote.ShowTutorialPage = ShowTutorialPage;
             FortalArenaRemote.GetLanguage = () => TutorialLanguage.Code;
             FortalArenaRemote.SetLanguage = TutorialLanguage.Set;
@@ -67,10 +67,12 @@ namespace Deepspace
             FortalArenaRemote.SetLanguage = null;
         }
 
-        private static void OpenTutorial()
+        private void OpenTutorial()
         {
-            if (TutorialSlides.Active != null) return;
-            TutorialSlides.Open(TutorialShowcase.MemoryFarm);
+            if (TutorialSlides.Active != null || game == null || game.Wall == null) return;
+            var slides = TutorialSlides.Open(game.Wall, () => game != null && game.TutorialAllowed);
+            slides.Closing += game.PlayHowToPlayCloseSound;
+            game.PlayHowToPlaySound();
         }
 
         private static void CloseTutorial()
@@ -86,7 +88,7 @@ namespace Deepspace
                 if (game == null || !game.TutorialAllowed) return;
                 OpenTutorial();
             }
-            TutorialSlides.Active.GoToPage(page);
+            if (TutorialSlides.Active != null) TutorialSlides.Active.GoToPage(page);
         }
     }
 }

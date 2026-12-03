@@ -44,6 +44,7 @@ namespace Deepspace
             public Sprite CursorRing;                            // replaces the code-drawn ring (and hides the dot)
             // 2026-12-01 Memory Farm: no cursor of the screen's own; the player's floor marker (PlayerRingArt) is the only ring.
             public bool HideCursors;
+            public Action<int> PadAppeared;                      // pad k starts popping out
             public Action<RectTransform, int> PadVanished;       // pad k's root, at the moment it has shrunk to nothing
             public Action<int> PadStepped;                       // pad k: a player without a pad started holding it
             public Action<int> PadClaimed;                       // pad k: a player's hold finished and the pad is theirs
@@ -145,7 +146,14 @@ namespace Deepspace
         {
             if (!Active) return;
             float dt = Time.unscaledDeltaTime;
-            for (int k = 0; k < Count; k++) { punch[k] += dt; appear[k] += dt; }
+            for (int k = 0; k < Count; k++)
+            {
+                punch[k] += dt;
+                // Each pad starts at or below 0, waiting its turn, and passes 0 once.
+                bool waiting = appear[k] <= 0f;
+                appear[k] += dt;
+                if (waiting && appear[k] > 0f) style.PadAppeared?.Invoke(k);
+            }
             AdvanceOutros(dt);
             if (Finishing)
             {

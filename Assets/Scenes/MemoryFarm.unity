@@ -3225,12 +3225,13 @@ MonoBehaviour:
   playerCount: 2
   arenaWidthMeters: 11
   arenaDepthMeters: 5.2608695
-  setCount: 5
+  setCount: 3
   sectionsPerSet: 5
-  farmersPerSet: 0400000005000000060000000600000006000000
+  farmersPerSet: 040000000500000006000000
   countdownSeconds: 3
-  farmerWalkMinSeconds: 1.5
-  farmerWalkMaxSeconds: 5
+  walkAfterGoSeconds: 0.6
+  farmerWalkMinSeconds: 1
+  farmerWalkMaxSeconds: 2.5
   farmerWalkPath:
     walkInX: -0.12
     walkOutX: 1.12
@@ -3246,16 +3247,17 @@ MonoBehaviour:
   revealWhenAllLocked: 0
   allLockedHoldSeconds: 1.5
   vegetableSet: 2
-  doubleQuestionSet: 4
-  finalSet: 5
+  doubleQuestionSet: 0
+  finalSet: 3
   finalScoreMultiplier: 2
   missingQuestionChance: 0.35
   rewalkSeconds: 1.1
+  missingNoticeSeconds: 1.4
   ruleCardSeconds: 4
-  minigameAfterSets: 020000000300000004000000
+  minigameAfterSets: 0100000002000000
   miniIntroSeconds: 5
-  miniPlaySeconds: 55
-  miniResultSeconds: 8
+  miniPlaySeconds: 45
+  miniTimeOutSeconds: 1.6
   miniCatchPoints: 2
   miniGoldPoints: 5
   dropoutGraceSeconds: 1.5

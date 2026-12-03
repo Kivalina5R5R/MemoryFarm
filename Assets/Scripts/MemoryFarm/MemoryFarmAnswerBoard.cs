@@ -18,6 +18,9 @@ namespace Deepspace
         readonly RawImage check;
         readonly TMP_Text answer;
 
+        // The check and the answer word; null when the panel was missing.
+        public RectTransform Row { get; }
+
         public MemoryFarmAnswerBoard(TMP_Text question, RectTransform panel)
         {
             this.question = question;
@@ -25,6 +28,7 @@ namespace Deepspace
             float h = Mathf.Max(1f, panel.rect.height);
 
             var row = UiThemeKit.Child(panel, "Answer row");
+            Row = row;
             UiThemeKit.Place(row, RowLeft, RowBottom, RowRight, RowTop);
             if (!row.TryGetComponent(out HorizontalLayoutGroup layout)) layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.childAlignment = TextAnchor.MiddleCenter;

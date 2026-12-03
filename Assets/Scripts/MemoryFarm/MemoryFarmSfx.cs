@@ -13,6 +13,8 @@ namespace Deepspace
         Rule, Break,
         Catch, CatchGold, EggCatch, EggGone, TimeUp,
         Result, SignalLost, SignalBack,
+        ChickensOut, HowToPlay, HowToPlayClose,
+        PadAppear, WhoIsMissing, NoAnswer, ScoreCount, LogoIn, LogoOut,
     }
 
     // Plays the game's sound effects as flat 2D sound over the music. The files were levelled against the music beforehand
@@ -75,6 +77,20 @@ namespace Deepspace
             [MemoryFarmSound.Result] = new("result", 1f, 1),
             [MemoryFarmSound.SignalLost] = new("signal_lost", .5f, 1),
             [MemoryFarmSound.SignalBack] = new("signal_back", .5f, 1),
+            // Real hens, CC0 on Freesound: 316921 (Rudmer_Rotteveel) and 406094 (Zajjman).
+            [MemoryFarmSound.ChickensOut] = new("chickens_out", .5f, 1),
+            // Marimba made in code, with a wood knock that is CC0 on Freesound: 679772 (ominouswhoosh).
+            [MemoryFarmSound.HowToPlay] = new("how_to_play", .5f, 1),
+            // 2026-12-03: these are made in code, and levelled to the older effects that do the same job.
+            [MemoryFarmSound.HowToPlayClose] = new("sign_close", .5f, 1),
+            // Up to six pads pop out one after another, a note higher each, so all of them may ring together.
+            [MemoryFarmSound.PadAppear] = new("pad_appear", .03f, 6),
+            [MemoryFarmSound.WhoIsMissing] = new("who_missing", .5f, 1),
+            [MemoryFarmSound.NoAnswer] = new("no_answer", .5f, 1),
+            // Sits under the result melody.
+            [MemoryFarmSound.ScoreCount] = new("score_count", 1f, 1),
+            [MemoryFarmSound.LogoIn] = new("logo_in", .5f, 1),
+            [MemoryFarmSound.LogoOut] = new("logo_out", .5f, 1),
         };
 
         [Tooltip("Master level of every sound effect. The files are already balanced against the music at 1.")]

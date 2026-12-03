@@ -1,84 +1,54 @@
-using System;
-using System.Collections.Generic;
-using TMPro;
-using UnityEngine;
-
 namespace Deepspace
 {
-    // 2026-11-27, from deepspace's GameShowcase (Memory Farm entry) as Boss Slayer uses it: what the wall "how to play"
-    // slides show - palette, fonts, art and the four pages. The art lives in ART/Resources/MemoryFarm/Showcase.
-    // Presentation only: nothing here reads or writes gameplay state except the tutorialAllowed check.
-    public sealed class TutorialShowcase
+    // One "how to play" page: the words, and which demonstration plays beside them.
+    public sealed class TutorialPage
     {
-        public sealed class Page
+        private readonly TwoLanguageLine title;
+        private readonly TwoLanguageLine line;
+        private readonly TwoLanguageLine note;
+
+        public TutorialPage(TutorialDemoKind demo, TwoLanguageLine title, TwoLanguageLine line, TwoLanguageLine note)
         {
-            public string heading, headingThai, image;
-            // Thai and English lines (TutorialLanguage picks one).
-            public string[] lines, linesEn;
+            Demo = demo;
+            this.title = title;
+            this.line = line;
+            this.note = note;
         }
 
-        public string title, folder;
-        public Color ground, panel, frame, accent, ink, muted;
-        public UiThemeKit.Shape shape = UiThemeKit.Shape.Rounded;
-        public string[] headlineFonts;
-        public string logo, backdrop;
-        public Page[] pages;
-        public Func<bool> tutorialAllowed;
+        public TutorialDemoKind Demo { get; }
 
-        public Texture2D Load(string name) => string.IsNullOrEmpty(name) ? null : Resources.Load<Texture2D>(folder + "/Showcase/" + name);
+        public string Title => title.Current;
 
-        static Color Hex(int rgb) => UiThemeKit.Rgb(rgb);
+        // The one thing to remember from this page, then a smaller line that adds to it.
+        public string Line => line.Current;
+        public string Note => note.Current;
+    }
 
-        public static readonly TutorialShowcase MemoryFarm = new TutorialShowcase
+    // The four "how to play" pages, in order. The numbers in them follow the balance in the scene: change both together.
+    public static class TutorialShowcase
+    {
+        private static readonly TutorialPage[] Pages =
         {
-            folder = "MemoryFarm", title = "MEMORY FARM",
-            ground = Hex(0x2B1D14), panel = Hex(0xFFF6E0), frame = Hex(0x6A4A33), accent = Hex(0x9A4034),
-            ink = Hex(0x1E140D), muted = Hex(0xD8BD6A),
-            headlineFonts = new[] { "Outfit Black SDF" },
-            logo = "Logo", backdrop = "Backdrop",
-            pages = new[]
-            {
-                new Page { heading = "THE GOAL", headingThai = "เป้าหมาย", image = "Slide1", lines = new[]
-                    { "ชาวนาใส่เสื้อหลากสีจะเดินผ่าน พร้อมอุ้มสัตว์คนละตัว", "จำให้ได้ว่าใครอุ้มอะไร แล้วตอบคำถามให้ถูกมากที่สุด", "เล่นได้ 1–6 คน" }, linesEn = new[] { "Farmers in colourful shirts walk by, each carrying an animal", "Remember who carried what, then answer as many questions as you can", "1–6 players" } },
-                new Page { heading = "HOW TO ANSWER", headingThai = "วิธีตอบ", image = "Slide2", lines = new[]
-                    { "ผู้ดูแลกด START ที่ตู้ แล้วเดินเข้าไปยืนบนพื้น", "ตอนตอบ พื้นจะแบ่งเป็นโซนคำตอบ — เดินไปยืนในโซนที่คิดว่าถูก", "ยืนโซนไหนตอนหมดเวลา = คำตอบ · ทุกคนเดินไปเลือกครบ เฉลยเลย" }, linesEn = new[] { "The host presses START at the kiosk, then walk onto the floor", "The floor splits into answer zones: walk into the one you think is right", "The zone you stand in when time runs out is your answer · everyone walked to one = instant reveal" } },
-                new Page { heading = "TWISTS", headingThai = "ด่านพิเศษ", image = "Slide3", lines = new[]
-                    { "คำถามมีหลายแบบ: สัตว์ตัวไหน · เสื้อสีอะไร · มีกี่ตัว", "ด่าน 4 DOUBLE QUESTION · ด่าน 5 FINAL ROUND แต้ม x2", "หลังด่าน 2, 3, 4 มีมินิเกม CHICKEN CHASE / EGG HUNT" }, linesEn = new[] { "Questions vary: which animal · which shirt colour · how many", "Set 4 DOUBLE QUESTION · Set 5 FINAL ROUND scores x2", "After sets 2, 3 and 4: the minigames CHICKEN CHASE / EGG HUNT" } },
-                new Page { heading = "HOW TO WIN", headingThai = "วิธีชนะ", image = "Slide4", lines = new[]
-                    { "ตอบถูก 10 แต้ม · เดินไปตอบใน 3 วิแรก +1 · ถูกติดกันมีโบนัส", "ตอบผิดไม่เสียแต้ม แต่โบนัสต่อเนื่องจะหาย", "ครบ 5 ด่าน แต้มสูงสุดได้ตำแหน่ง BEST MEMORY" }, linesEn = new[] { "A right answer scores 10 · step onto it within 3 s for +1 · streaks add a bonus", "A wrong answer loses nothing, but the streak bonus ends", "After 5 sets, the top score earns BEST MEMORY" } },
-            },
-            tutorialAllowed = () => UnityEngine.Object.FindFirstObjectByType<MemoryFarmGameManager>()?.TutorialAllowed ?? true,
+            new(TutorialDemoKind.Parade,
+                new("WATCH AND REMEMBER", "ดูแล้วจำให้ได้"),
+                new("Remember each farmer's shirt and what they carry", "จำว่าชาวนาแต่ละคน ใส่เสื้อสีอะไร อุ้มอะไร"),
+                new("They walk by one at a time, so remember the order too", "ชาวนาเดินผ่านทีละคน จำลำดับไว้ด้วยนะ")),
+            new(TutorialDemoKind.Answer,
+                new("STAND ON YOUR ANSWER", "ยืนบนคำตอบ"),
+                new("Walk to the answer on the floor and stay there", "เดินไปยืนบนคำตอบที่พื้น แล้วรอจนหมดเวลา"),
+                new("You can change your mind until time runs out", "ยังไม่หมดเวลา เปลี่ยนใจเดินไปช่องอื่นได้")),
+            new(TutorialDemoKind.Journey,
+                new("3 SETS, 2 MINIGAMES", "3 ด่าน 2 มินิเกม"),
+                new("Each set has more farmers to remember", "ยิ่งเล่น ชาวนายิ่งเยอะขึ้น"),
+                new("Final round: points ×2, and you may be asked who is missing", "รอบสุดท้ายแต้ม ×2 และอาจมีคำถามว่า ใครหายไปจากขบวน")),
+            new(TutorialDemoKind.Score,
+                new("SCORE THE MOST TO WIN", "แต้มมากสุดชนะ"),
+                new("A wrong answer never loses points", "ตอบผิดไม่เสียแต้ม กล้าตอบได้เลย"),
+                new("Right answers in a row earn a bonus; a wrong one starts it over", "ตอบถูกติดกันได้โบนัสเพิ่ม ถ้าตอบผิด โบนัสเริ่มนับใหม่")),
         };
 
-        // ---------------------------------------------------------------- fonts
-        // Loaded scene fonts, by name: the headline face, and a face that can draw Thai for the body text.
-        static readonly Dictionary<string, TMP_FontAsset> fonts = new();
+        public static int PageCount => Pages.Length;
 
-        public TMP_FontAsset Headline()
-        {
-            foreach (var name in headlineFonts) { var f = FindFont(name); if (f != null) return f; }
-            return TMP_Settings.defaultFontAsset;
-        }
-
-        public static TMP_FontAsset Thai()
-        {
-            if (fonts.TryGetValue("<thai>", out var cached) && cached != null) return cached;
-            TMP_FontAsset best = null;
-            foreach (var f in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
-            {
-                if (f == null || !f.HasCharacter('ก', true, true)) continue;
-                // prefer a face named Thai over a Latin face that only falls back to one
-                if (best == null || (f.name.Contains("Thai") && !best.name.Contains("Thai"))) best = f;
-            }
-            return fonts["<thai>"] = best != null ? best : TMP_Settings.defaultFontAsset;
-        }
-
-        static TMP_FontAsset FindFont(string name)
-        {
-            if (fonts.TryGetValue(name, out var cached) && cached != null) return cached;
-            foreach (var f in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
-                if (f != null && f.name == name) return fonts[name] = f;
-            return null;
-        }
+        public static TutorialPage Page(int index) => Pages[index];
     }
 }

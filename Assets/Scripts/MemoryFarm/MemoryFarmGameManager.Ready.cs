@@ -255,6 +255,8 @@ namespace Deepspace
                     PadColor = PlayerColor,
                     // บาส 2026-11-10: a finished load is one beat, so the pad vanishes 0.55 s later with its burst but no pop.
                     PadVanished = (pad, k) => { if (farmVfx != null) farmVfx.PadBurst(pad, PlayerColor(k)); },
+                    // 2026-12-03: the pads pop out one by one, climbing the same notes they play when stepped on.
+                    PadAppeared = k => { if (sfx != null) sfx.Play(MemoryFarmSound.PadAppear, 0f, PadNotePitch(k)); },
                     // Step to pick: the pad's note when a player steps onto it, Bounty Hunter's marimba climb while they
                     // hold (PadHoldChime), and one marimba hit, the climb's top note, when the ring fills and the pad is theirs.
                     // Someone else's climb is already playing: a second voice on top would clash, so this step is silent.
@@ -285,7 +287,7 @@ namespace Deepspace
             var farmPicture = backdrop != null ? backdrop.GetComponent<RawImage>() : null;
             var farmerPanel = centerDisplay != null ? centerDisplay.parent as RectTransform : null;
             barnInterior = MemoryFarmBarnInterior.Install(gameObject, cutsceneArea, farmPicture, setAndSectionPanel, farmerPanel);
-            setScenery = MemoryFarmSetScenery.Install(gameObject, barnInterior, cutsceneArea);
+            setScenery = MemoryFarmSetScenery.Install(gameObject, barnInterior, cutsceneArea, finalSet);
             floorScenery = new MemoryFarmFloorScenery(playArea);
         }
 
@@ -307,7 +309,7 @@ namespace Deepspace
             // The scenery only marks itself arrived; Update starts the watch, so a dropped tag still pauses the game here.
             sceneArrived = false;
             int set = currentSet;
-            setScenery.Play(set, () => sceneArrived = true, () => floorScenery?.ShowSet(set));
+            setScenery.Play(set, () => sceneArrived = true, () => floorScenery?.ShowPlace(setScenery.PlaceName(set)));
         }
 
         bool sceneArrived;
@@ -420,8 +422,8 @@ namespace Deepspace
 
             int left = Mathf.CeilToInt(Mathf.Max(0f, dropoutGiveUpSeconds - pausedFor));
             string status = allBack ? Mathf.Clamp(Mathf.CeilToInt(ResumeCountdownSeconds - resumeTimer), 1, 3).ToString() : MissingNames();
-            string hint = allBack ? "Everyone's back. Resuming" : $"Get back on the floor within {left}s, or the game goes on without the missing players";
-            ShowReadyPanels(allBack ? "Ready to resume" : "Player lost", status, hint, readyPresent, droppedOut);
+            string hint = allBack ? MemoryFarmText.EveryoneBack : MemoryFarmText.GetBack(left);
+            ShowReadyPanels(allBack ? MemoryFarmText.ReadyToResume : MemoryFarmText.PlayerLost, status, hint, readyPresent, droppedOut);
             return true;
         }
 
@@ -436,7 +438,7 @@ namespace Deepspace
         {
             var text = "";
             foreach (int i in Missing()) text += (text.Length > 0 ? "  " : "") + "P" + (i + 1);
-            return text.Length > 0 ? text + " lost" : "";
+            return text.Length > 0 ? MemoryFarmText.NamesLost(text) : "";
         }
     }
 }

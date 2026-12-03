@@ -29,11 +29,12 @@ namespace Deepspace
             SetMeadowPieces(floor, true);
         }
 
-        public void ShowSet(int set)
+        // place is a name from MemoryFarmSetScenery.PlaceName, so the floor always matches the wall.
+        public void ShowPlace(string place)
         {
             var floor = Floor;
             if (floor == null) return;
-            var picture = Resources.Load<Texture2D>(ArtFolder + MemoryFarmSetScenery.PlaceName(set));
+            var picture = Resources.Load<Texture2D>(ArtFolder + place);
             if (picture == null) return;
             FarmPicture.ShowFloor(floor, picture);
             SetMeadowPieces(floor, false);

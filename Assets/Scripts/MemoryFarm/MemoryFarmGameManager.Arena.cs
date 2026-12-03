@@ -31,6 +31,21 @@ namespace Deepspace
         // The operator's TUTORIAL slides may only run at the menu, before the floor fades into the game.
         public bool TutorialAllowed => !gameStarted && !enteringGame;
 
+        // The wall the round plays on (the world-space SideDisplay canvas); the how-to-play slides open on it too.
+        public RectTransform Wall => cutsceneArea;
+
+        // The how-to-play sign drops in.
+        public void PlayHowToPlaySound()
+        {
+            if (sfx != null) sfx.Play(MemoryFarmSound.HowToPlay);
+        }
+
+        // The how-to-play sign is pulled back up.
+        public void PlayHowToPlayCloseSound()
+        {
+            if (sfx != null) sfx.Play(MemoryFarmSound.HowToPlayClose);
+        }
+
         bool IsWaitingForArenaStart => waitForArenaStart && !gameStarted && !enteringGame && !arenaStartPressed;
 
         void InstallArenaStart()
@@ -109,11 +124,18 @@ namespace Deepspace
         // word still longer is cut with "…", so the name stays inside the wall's player tags.
         const int ArenaNameMaxLength = 12;
 
-        // The launcher's name for player slot index, or "Player n" when it sent none.
+        // The launcher's name for player slot index without emoji, "Playern" when the name was only emoji,
+        // or "Player n" when the launcher sent no customer for this slot.
         string ArenaPlayerLabel(int index)
         {
-            string name = FortalArenaPlayers.NameForTag(ArenaTagForSlot(index)).Trim();
-            if (string.IsNullOrEmpty(name)) return $"Player {index + 1}";
+            int tag = ArenaTagForSlot(index);
+            string name = FortalArenaPlayers.NameForTag(tag).Trim();
+            if (string.IsNullOrEmpty(name))
+            {
+                // A customer who stepped off the floor has no seat, so the kit cannot number an emoji-only name.
+                bool isCustomer = FortalArenaPlayers.TryGetByTag(tag, out _);
+                return isCustomer ? $"Player{index + 1}" : MemoryFarmText.Player(index + 1);
+            }
             if (name.Length <= ArenaNameMaxLength) return name;
 
             int space = name.IndexOf(' ');

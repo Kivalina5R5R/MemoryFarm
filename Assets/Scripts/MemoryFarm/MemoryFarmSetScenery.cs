@@ -16,6 +16,7 @@ namespace Deepspace
         const float WhiteFadeSeconds = .7f;
 
         // Sets 2, 3, 4 and 5. Set 1 is the barn, and sets past the last name stay in the last scene.
+        // The FINAL ROUND set always takes the last scene, the festival, however few sets the game has.
         static readonly string[] SceneNames = { "Garden", "Mill", "Sunflower", "Festival" };
 
         sealed class Scene
@@ -36,15 +37,18 @@ namespace Deepspace
         MemoryFarmBarnInterior interior;
         RawImage whiteout;
         int shownScene = Barn;
+        int finalSet;
         Coroutine change;
 
         // Adds it to host, or returns null when the barn or the wall is missing and every set then stays in the barn.
-        public static MemoryFarmSetScenery Install(GameObject host, MemoryFarmBarnInterior interior, RectTransform wall)
+        // finalSet is the FINAL ROUND set's number, 0 when there is none.
+        public static MemoryFarmSetScenery Install(GameObject host, MemoryFarmBarnInterior interior, RectTransform wall, int finalSet)
         {
             if (interior == null || wall == null) return null;
 
             var scenery = host.AddComponent<MemoryFarmSetScenery>();
             scenery.interior = interior;
+            scenery.finalSet = finalSet;
             scenery.whiteout = NewWhiteout(wall);
             scenery.scenes = LoadScenes();
             return scenery;
@@ -76,10 +80,19 @@ namespace Deepspace
             return room == null || left == null || right == null ? null : new Scene(room, left, right);
         }
 
-        int SceneFor(int set) => set <= 1 ? Barn : Mathf.Min(set - 2, scenes.Length - 1);
+        int SceneFor(int set)
+        {
+            if (set <= 1) return Barn;
+            int last = SceneNames.Length - 1;
+            return finalSet > 0 && set >= finalSet ? last : Mathf.Min(set - 2, last);
+        }
 
         // The name of the place a set takes place in: "Barn" for set 1, then the scene names.
-        public static string PlaceName(int set) => set <= 1 ? "Barn" : SceneNames[Mathf.Min(set - 2, SceneNames.Length - 1)];
+        public string PlaceName(int set)
+        {
+            int scene = SceneFor(set);
+            return scene == Barn ? "Barn" : SceneNames[scene];
+        }
 
         // True when the given set takes place somewhere other than what is showing now.
         public bool ChangeDue(int set)

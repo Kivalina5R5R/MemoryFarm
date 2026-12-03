@@ -37,7 +37,7 @@ namespace Deepspace
             {
                 Style(title, board, .44f, .705f, .605f, .81f, h * .065f);
                 MemoryFarmTheme.StyleText(title, true, Color.white, 0, default, 2);
-                title.text = "BEST MEMORY";
+                title.text = MemoryFarmText.BestMemory;
                 title.transform.SetAsLastSibling();
             }
             GameUiArt.Picture(board, "Result logo", "ResultLogo", .33f, .6f, .44f, .9f, true).transform.SetAsLastSibling();

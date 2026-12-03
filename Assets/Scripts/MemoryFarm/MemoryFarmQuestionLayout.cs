@@ -15,6 +15,9 @@ namespace Deepspace
         const float QuestionTextSize = .07f, QuestionMinFraction = .5f;
         const float TimerLeft = .388f, TimerBottom = .3f, TimerRight = .612f, TimerTop = .322f;
 
+        // The cream card; null when the panel has none.
+        public static RectTransform Board(RectTransform panel) => panel.Find(BoardName) as RectTransform;
+
         // Any part that is missing is skipped. panel holds the board and the question text.
         public static void Apply(RectTransform panel, TMP_Text question, RectTransform timerRail, float wallHeight)
         {
@@ -28,7 +31,7 @@ namespace Deepspace
 
         static void PlaceBoard(RectTransform panel, TMP_Text question, float wallHeight)
         {
-            if (panel.Find(BoardName) is RectTransform board) UiThemeKit.Place(board, BoardLeft, BoardBottom, BoardRight, BoardTop);
+            if (Board(panel) is RectTransform board) UiThemeKit.Place(board, BoardLeft, BoardBottom, BoardRight, BoardTop);
             if (question == null) return;
             UiThemeKit.Place(question.rectTransform, TextLeft, TextBottom, TextRight, TextTop);
             UiThemeKit.Size(question, wallHeight * QuestionTextSize, QuestionMinFraction);

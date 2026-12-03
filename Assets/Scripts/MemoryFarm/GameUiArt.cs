@@ -57,7 +57,7 @@ namespace Deepspace
             return image;
         }
 
-        static Sprite SlicedSprite(string art, Vector2 border)
+        public static Sprite SlicedSprite(string art, Vector2 border)
         {
             string key = art + border;
             if (sliced.TryGetValue(key, out var cached) && cached != null) return cached;

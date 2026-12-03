@@ -24,6 +24,8 @@ namespace Deepspace
         [Tooltip("Final set: chance a parade ends with a quick re-walk without one farmer and asks who is missing.")]
         [SerializeField, Range(0f, 1f)] float missingQuestionChance = .35f;
         [SerializeField, Min(.2f)] float rewalkSeconds = 1.1f;
+        [Tooltip("How long the WHO IS MISSING? notice stays open before the re-walk; its entrance and exit play on top of this.")]
+        [SerializeField, Min(0f)] float missingNoticeSeconds = 1.4f;
         [SerializeField, Min(0f)] float ruleCardSeconds = 4f;
         // บาส 2026-11-02 (C): a third minigame after set 3 - the longest stretch of watch-and-answer drops from ~5 to ~4 min
         [Tooltip("A floor minigame replaces the set break after these sets (1-based), alternating CHICKEN CHASE, EGG HUNT, CHICKEN CHASE...")]
@@ -32,7 +34,8 @@ namespace Deepspace
         // บาส 2026-11-02: 40 -> 55 s ("เพิ่มเวลามินิเกม") - the game measured ~14:10, this brings it to ~15 min with more
         // time on the move instead of more watch-and-stand
         [SerializeField, Min(0f)] float miniPlaySeconds = 55f;
-        [SerializeField, Min(0f)] float miniResultSeconds = 8f;
+        [Tooltip("How long the TIME'S UP sign stays open for reading; its entrance and exit play on top of this.")]
+        [SerializeField, Min(0f)] float miniTimeOutSeconds = 1.6f;
         [SerializeField] int miniCatchPoints = 2, miniGoldPoints = 5;
 
         // ------------------------------------------------------------------ parade twists
@@ -43,13 +46,16 @@ namespace Deepspace
         bool DoubleSet => currentSet == doubleQuestionSet;
         bool FinalSet => currentSet == finalSet;
         int ScoreMultiplier => FinalSet ? Mathf.Max(1, finalScoreMultiplier) : 1;
-        string RuleTitle(int set) => set == doubleQuestionSet ? "DOUBLE QUESTION" : set == finalSet ? $"FINAL ROUND ×{Mathf.Max(1, finalScoreMultiplier)}" : null;
-        string RuleLine(int set) => set == doubleQuestionSet ? "The parade walks once, then 2 questions in a row · Remember the whole parade"
-            : $"Points ×{Mathf.Max(1, finalScoreMultiplier)} · Some parades walk again with 1 farmer missing. Who's gone?";
+        // False for a set without a rule of its own.
+        bool HasRule(int set) => set == doubleQuestionSet || set == finalSet;
+        TwoLanguageLine RuleTitle(int set) => set == doubleQuestionSet ? MemoryFarmText.DoubleTitle : MemoryFarmText.FinalTitle(Mathf.Max(1, finalScoreMultiplier));
+        // The replay log's rule name, English whatever the players see.
+        string RuleLogName(int set) => set == doubleQuestionSet ? "DOUBLE QUESTION" : $"FINAL ROUND ×{Mathf.Max(1, finalScoreMultiplier)}";
+        string RuleLine(int set) => set == doubleQuestionSet ? MemoryFarmText.DoubleRule : MemoryFarmText.FinalRule(Mathf.Max(1, finalScoreMultiplier));
 
         void ResetOptionC()
         {
-            ruleShownSet = 0; questionInParade = 0; firstQuestionKind = -1; missingThisParade = rewatching = false; fullParade.Clear();
+            ruleShownSet = 0; countedSet = 0; questionInParade = 0; firstQuestionKind = -1; missingThisParade = rewatching = false; fullParade.Clear();
             HideOptionCUi();
         }
 
@@ -60,7 +66,7 @@ namespace Deepspace
         }
 
         // StartWatch asks first: a set with a new rule opens with its card (once per set).
-        bool RuleCardDue() => currentSection == 1 && ruleCardSeconds > 0 && RuleTitle(currentSet) != null && ruleShownSet != currentSet;
+        bool RuleCardDue() => currentSection == 1 && ruleCardSeconds > 0 && HasRule(currentSet) && ruleShownSet != currentSet;
 
         void StartRuleCard()
         {
@@ -77,7 +83,7 @@ namespace Deepspace
             ShowRuleUi(true);
             if (sfx != null) sfx.Play(MemoryFarmSound.Rule);
             if (music != null) music.Duck(1f);
-            ReplayLog.Event("rule_card", 0, 4, null, ReplayLog.Data().Add("set", currentSet).Add("rule", RuleTitle(currentSet)).Add("scores", ReplayScores()));
+            ReplayLog.Event("rule_card", 0, 4, null, ReplayLog.Data().Add("set", currentSet).Add("rule", RuleLogName(currentSet)).Add("scores", ReplayScores()));
         }
 
         void UpdateRuleCard(float dt)
@@ -122,11 +128,38 @@ namespace Deepspace
             for (int i = 0; i < parade.Count; i++) walkPaces.Add(rewalkSeconds);
             walkingIndex = 0; walkTimer = 0f;
             ClearParadeViews();
+            OpenMissingNotice();
+            if (missingNotice == null) StartRewalk();
+            ReplayLog.Event("missing_rewalk", 0, 0, null, ReplayLog.Data().Add("set", currentSet).Add("question", currentSection).Add("farmers", fullParade.Count).Add("missing", missingIndex + 1));
+            return true;
+        }
+
+        // 2026-12-03 "ขึ้น pop up ตรงกลางใหญ่ๆ ว่าใครหายไป ก่อนที่ NPC จะเดินใหม่": the re-walk waits for this notice to come and go.
+        WallNotice missingNotice;
+
+        void OpenMissingNotice()
+        {
+            if (missingNotice == null && cutsceneArea != null && OptionCWallParent != null)
+                missingNotice = WallNotice.WhoIsMissing(OptionCWallParent, Mathf.Max(1f, cutsceneArea.rect.height));
+            if (missingNotice == null) return;
+            missingNotice.Write(MemoryFarmText.WhoIsMissing);
+            missingNotice.Open(missingNoticeSeconds);
+            if (sfx != null) sfx.Play(MemoryFarmSound.WhoIsMissing);
+        }
+
+        // True while the notice is up; the farmers set off as it ends.
+        bool MissingNoticeHolds(float dt)
+        {
+            if (missingNotice == null || missingNotice.Finished) return false;
+            missingNotice.Step(dt);
+            if (missingNotice.Finished) StartRewalk();
+            return true;
+        }
+
+        void StartRewalk()
+        {
             if (sfx != null) sfx.Play(MemoryFarmSound.Whoosh);
             ShowCurrentFarmer();
-            ReplayLog.Event("missing_rewalk", 0, 0, null, ReplayLog.Data().Add("set", currentSet).Add("question", currentSection).Add("farmers", fullParade.Count).Add("missing", missingIndex + 1));
-            if (cutsceneArea != null) sceneJuice?.Reward(cutsceneArea.rect.center + Vector2.up * cutsceneArea.rect.height * .2f, "WHO IS MISSING?", MemoryFarmTheme.Straw, true);
-            return true;
         }
 
         // DOUBLE QUESTION: after the first reveal of a parade, ask the second one (different kind, same parade).
@@ -163,7 +196,7 @@ namespace Deepspace
             Shuffle(options);
             var choices = new string[options.Count];
             for (int i = 0; i < options.Count; i++) choices[i] = LookName(options[i]);
-            question = new QuestionState { Text = QuestionPrefix() + "Who is missing from the parade?", Choices = choices, AnswerIndex = options.FindIndex(o => SameLook(o, missing)), Type = "missing_farmer",
+            question = new QuestionState { Line = MemoryFarmText.AskMissing(QuestionPrefix()), Choices = choices, AnswerIndex = options.FindIndex(o => SameLook(o, missing)), Type = "missing_farmer",
                 SizingWords = EveryLookName() };
         }
 
@@ -177,9 +210,9 @@ namespace Deepspace
             return names.ToArray();
         }
 
-        // On the question board itself: which of the two (set 4) / that it counts double (set 5).
-        string QuestionPrefix() => DoubleSet ? $"Q{questionInParade + 1}/2 · " : FinalSet ? $"×{ScoreMultiplier} · " : "";
-        string QuestionLabel() => $"QUESTION {currentSection}/{sectionsPerSet}" + (DoubleSet ? $" · {questionInParade + 1}/2" : "") + (FinalSet ? $" · ×{ScoreMultiplier}" : "");
+        // On the question board itself: which of the two (DOUBLE QUESTION). The final set's x2 is told by its rule card instead.
+        string QuestionPrefix() => DoubleSet ? $"Q{questionInParade + 1}/2 · " : "";
+        string QuestionLabel() => MemoryFarmText.QuestionOf(currentSection, sectionsPerSet) + (DoubleSet ? $" · {questionInParade + 1}/2" : "") + (FinalSet ? $" · ×{ScoreMultiplier}" : "");
 
         // ------------------------------------------------------------------ rule card UI
         RectTransform ruleWall, ruleFloor;
@@ -233,14 +266,19 @@ namespace Deepspace
             // A drawn ribbon is already red, so only the final set tints it.
             if (ruleRibbon.fill != null && !ruleRibbon.fill.enabled) ruleRibbon.frame.color = Color.white;   // the dark pill stays dark; the title says FINAL
             else UiThemeKit.Recolor(ruleRibbon, MemoryFarmTheme.WoodDark, final ? MemoryFarmTheme.StrawDeep : MemoryFarmTheme.BarnRed);
-            ruleTitle.text = RuleTitle(currentSet);
-            ruleFloorTitle.text = RuleTitle(currentSet);
-            ruleKicker.text = $"SET {currentSet}/{(int)setCount}";
-            ruleLine.text = RuleLine(currentSet);
+            WriteRuleTexts();
             ruleWall.gameObject.SetActive(true); ruleWall.SetAsLastSibling();
             // 2026-12-01 "เอาตรงพื้นออกไปด้วย": the floor shows no rule sign; the card is on the wall only.
             ruleFloor.gameObject.SetActive(false);
             AnimateRuleUi();
+        }
+
+        void WriteRuleTexts()
+        {
+            ruleTitle.text = RuleTitle(currentSet).Current;
+            ruleFloorTitle.text = RuleTitle(currentSet).Current;
+            ruleKicker.text = MemoryFarmText.SetOf(currentSet, (int)setCount);
+            ruleLine.text = RuleLine(currentSet);
         }
 
         void AnimateRuleUi()
@@ -264,11 +302,10 @@ namespace Deepspace
         readonly float[] miniPunch = { 9, 9, 9, 9, 9, 9 };
         MemoryFarmFloorStage floorStage;
 
-        string MiniTitle => miniKind == MiniKind.ChickenChase ? "CHICKEN CHASE" : "EGG HUNT";
-        // Laid out in lines as in the Memory Farm UI mock-up (GamePlay5), the gold rule in bold.
-        string MiniRule => miniKind == MiniKind.ChickenChase
-            ? "The chickens got out!\nStep on them to catch them,\nbut they run when you get close\n<b>Gold chicken = 5 points</b>"
-            : "Eggs pop up one at a time.\nStep on them before they hatch\n<b>Gold egg = 5 points</b>";
+        // The replay log's minigame name, English whatever the players see.
+        string MiniLogName => miniKind == MiniKind.ChickenChase ? "CHICKEN CHASE" : "EGG HUNT";
+        string MiniTitle => miniKind == MiniKind.ChickenChase ? MemoryFarmText.ChickenChase : MemoryFarmText.EggHunt;
+        string MiniRule => miniKind == MiniKind.ChickenChase ? MemoryFarmText.ChickenChaseRule : MemoryFarmText.EggHuntRule;
         bool MiniPlaying => state == GameState.Minigame && miniTime >= miniIntroSeconds && miniTime < miniIntroSeconds + miniPlaySeconds;
         Vector2 FloorMeters => new Vector2(Mathf.Max(.1f, arenaWidthMeters), Mathf.Max(.1f, arenaDepthMeters));
 
@@ -291,7 +328,7 @@ namespace Deepspace
             sceneJuice?.Clear();
             if (farmVfx != null) farmVfx.Clear();
             state = GameState.Minigame;
-            miniKind = kind; miniTime = 0; miniOver = false; miniWasPlaying = false; miniSpawn = 0; miniCountHeard = -1;
+            miniKind = kind; miniTime = 0; miniOver = false; miniWasPlaying = false; miniSpawn = 0; miniCountHeard = -1; miniTickHeard = -1;
             System.Array.Clear(miniScore, 0, miniScore.Length);
             for (int i = 0; i < miniPunch.Length; i++) miniPunch[i] = 9;
             ClearParadeViews();
@@ -304,16 +341,16 @@ namespace Deepspace
                 if (floorStage == null && !TryGetComponent(out floorStage)) floorStage = gameObject.AddComponent<MemoryFarmFloorStage>();
                 floorStage.Open(playArea, FloorMeters);
             }
-            if (kind == MiniKind.ChickenChase) for (int i = 0; i < 7; i++) miniThings.Add(NewChicken());
             ShowMiniUi(true);
             if (sfx != null) sfx.Play(MemoryFarmSound.Rule);
-            ReplayLog.Event("minigame_start", 0, 0, null, ReplayLog.Data().Add("minigame", MiniTitle).Add("afterSet", currentSet - 1).Add("scores", ReplayScores()));
+            ReplayLog.Event("minigame_start", 0, 0, null, ReplayLog.Data().Add("minigame", MiniLogName).Add("afterSet", currentSet - 1).Add("scores", ReplayScores()));
         }
 
         void EndMinigame()
         {
-            if (countdownNumber != null && countHome != null) { countdownNumber.Hide(); ReturnCountNumber(); }
+            HideMiniCount();
             ClearMiniThings();
+            timeOutBanner?.Hide();
             if (floorStage != null) floorStage.Close();
             ShowMiniUi(false);
         }
@@ -333,7 +370,7 @@ namespace Deepspace
 
         // A chicken picture is about as wide as it is tall, so two chickens this far apart do not cover each other.
         const float ChickenSpacing = ChickenHeight * 1.05f;
-        const int ChickenSpotTries = 20, ChickenApartPasses = 3;
+        const int ChickenCount = 7, ChickenSpotTries = 20, ChickenApartPasses = 3;
 
         // A place along the fence with no chicken on it. A crowded fence gets the last place tried, and KeepChickensApart then spreads them.
         Vector2 FreeChickenSpot()
@@ -392,6 +429,11 @@ namespace Deepspace
             return new Vector2(Mathf.Clamp(place.x, min.x, max.x), Mathf.Clamp(place.y, min.y, max.y));
         }
 
+        void ReleaseChickens()
+        {
+            for (int i = 0; i < ChickenCount; i++) miniThings.Add(NewChicken());
+        }
+
         MiniThing NewChicken()
         {
             var c = new MiniThing
@@ -411,57 +453,72 @@ namespace Deepspace
             UpdateMiniCount(playing);
             if (playing && !miniWasPlaying)
             {
-                if (cutsceneArea != null) sceneJuice?.Reward(cutsceneArea.rect.center, "GO!", MemoryFarmTheme.Straw, true);
-                if (sfx != null) sfx.Play(MemoryFarmSound.Go);
+                if (cutsceneArea != null) sceneJuice?.Reward(cutsceneArea.rect.center, MemoryFarmText.Go, MemoryFarmTheme.Straw, true);
+                // 2026-12-03: no GO sound after the minigame's 3-2-1.
                 // 2026-12-01: no particle burst on the floor at GO.
+                // 2026-12-03: the floor stays empty through the 3-2-1, and the chickens come out at GO.
+                if (miniKind == MiniKind.ChickenChase)
+                {
+                    ReleaseChickens();
+                    if (sfx != null) sfx.Play(MemoryFarmSound.ChickensOut);
+                }
             }
             miniWasPlaying = playing;
-            if (playing) { StepMiniThings(dt); KeepChickensApart(); }
+            if (playing) { StepMiniThings(dt); KeepChickensApart(); TickMiniEnd(); }
             else if (!miniOver && miniTime >= miniIntroSeconds + miniPlaySeconds) FinishMinigamePlay();
             PlaceMiniModels();
             UpdateMiniUi();
-            if (miniTime < miniIntroSeconds + miniPlaySeconds + miniResultSeconds) return;
+            if (!miniOver) return;
+            timeOutBanner?.Step(dt);
+            if (timeOutBanner != null && !timeOutBanner.Finished) return;
             EndMinigame();
             StartWatch();
         }
 
-        // 2026-12-01 "ตอนเปลี่ยนมามินิเกม มันค้างไปก่อนเริ่ม": the last countdownSeconds of the intro count 3-2-1 with the wall's
-        // own dropping number and beeps, so the wait before GO never looks frozen. "ที่เดิม ทับตัว text ไปเลย": the number stays in
-        // its usual place and size, drawn over the rule card, which stays up.
+        // 2026-12-01 "ตอนเปลี่ยนมามินิเกม มันค้างไปก่อนเริ่ม": the last countdownSeconds of the intro count 3-2-1 with the game's
+        // dropping number and beeps, so the wait before GO never looks frozen. 2026-12-03: the number drops on the floor
+        // display, where the players are looking, and the wall keeps only the rule card.
         void UpdateMiniCount(bool playing)
         {
-            if (countdownNumber == null) return;
             float left = miniIntroSeconds - miniTime;
             if (playing || left <= 0f || left > countdownSeconds)
             {
-                if (miniCountHeard >= 0) { countdownNumber.Hide(); ReturnCountNumber(); miniCountHeard = -1; }
+                HideMiniCount();
                 return;
             }
-            if (countHome == null) LendCountNumber();
-            countdownNumber.Show(left);
+            if (miniFloorCount == null) miniFloorCount = MakeFloorCount();
+            if (miniFloorCount != null) miniFloorCount.Show(left);
             int second = Mathf.CeilToInt(left);
             if (second >= 1 && second != miniCountHeard && sfx != null) sfx.Play(MemoryFarmSound.Count, CountdownLandSeconds - CountSoundLead);
             miniCountHeard = second;
         }
 
-        // Moves the number onto the minigame panel, keeping where it sits on the wall, so it draws over the card.
-        void LendCountNumber()
+        // The last seconds tick like a question's, each two semitones above the one before.
+        void TickMiniEnd()
         {
-            var number = countdownNumber.transform;
-            countHome = number.parent;
-            countHomeIndex = number.GetSiblingIndex();
-            if (miniWall == null) return;
-            number.SetParent(miniWall, true);
-            number.SetAsLastSibling();
+            int second = Mathf.CeilToInt(miniIntroSeconds + miniPlaySeconds - miniTime);
+            if (second > MiniTickSeconds || second == miniTickHeard) return;
+            miniTickHeard = second;
+            if (second >= 1 && sfx != null) sfx.Play(MemoryFarmSound.Tick, 0f, Mathf.Pow(2f, (MiniTickSeconds - second) * 2f / 12f));
         }
 
-        void ReturnCountNumber()
+        void HideMiniCount()
         {
-            if (countHome == null || countdownNumber == null) { countHome = null; return; }
-            var number = countdownNumber.transform;
-            number.SetParent(countHome, true);
-            number.SetSiblingIndex(Mathf.Min(countHomeIndex, countHome.childCount - 1));
-            countHome = null;
+            miniCountHeard = -1;
+            if (miniFloorCount != null) miniFloorCount.Hide();
+        }
+
+        // A copy of the wall's countdown number in the middle of the floor, as big on the floor as the first is on the wall.
+        CountdownNumber MakeFloorCount()
+        {
+            if (countdownNumber == null || playArea == null || cutsceneArea == null) return null;
+            var copy = Instantiate(countdownNumber, playArea, false);
+            copy.name = "Minigame floor countdown";
+            copy.gameObject.layer = playArea.gameObject.layer;
+            UiThemeKit.Stretch((RectTransform)copy.transform, 0);
+            copy.GetComponent<TMP_Text>().fontSize *= playArea.rect.height / Mathf.Max(1f, cutsceneArea.rect.height);
+            copy.Hide();
+            return copy;
         }
 
         void FinishMinigamePlay()
@@ -479,9 +536,10 @@ namespace Deepspace
             if (sfx != null) sfx.Play(MemoryFarmSound.TimeUp);
             if (music != null) music.Duck(1.5f);
             UpdateScorePanels(false);
+            timeOutBanner?.Open(miniTimeOutSeconds);
             var mini = new int[players.Count]; for (int i = 0; i < players.Count; i++) mini[i] = miniScore[players[i].Index];
             int second = 0; foreach (int v in mini) if (v != top && v > second) second = v;
-            ReplayLog.Event("minigame_end", 5, 4, winners.Count > 0 ? winners.ToArray() : null, ReplayLog.Data().Add("minigame", MiniTitle).Add("miniScores", mini)
+            ReplayLog.Event("minigame_end", 5, 4, winners.Count > 0 ? winners.ToArray() : null, ReplayLog.Data().Add("minigame", MiniLogName).Add("miniScores", mini)
                 .Add("margin", tie ? 0 : top - second).Add("tie", tie).Add("scores", ReplayScores()));
         }
 
@@ -554,7 +612,7 @@ namespace Deepspace
             if (sfx != null) sfx.Play(t.gold ? MemoryFarmSound.CatchGold : miniKind == MiniKind.ChickenChase ? MemoryFarmSound.Catch : MemoryFarmSound.EggCatch);
             farmVfx?.Answer(p.Cursor, true, p.Index, players.Count, t.gold ? 3 : 1);
             UpdateScorePanels(false);
-            ReplayLog.Event("minigame_catch", 2, 2, p.Index, ReplayLog.Data().Add("minigame", MiniTitle).Add("gold", t.gold).Add("points", pts)
+            ReplayLog.Event("minigame_catch", 2, 2, p.Index, ReplayLog.Data().Add("minigame", MiniLogName).Add("gold", t.gold).Add("points", pts)
                 .Add("miniScore", miniScore[p.Index]).Add("timeLeft", Mathf.Max(0, miniIntroSeconds + miniPlaySeconds - miniTime)));
             LogReplayLeadChange(MiniTitle);   // บาส 2026-11-02 bug hunt: minigame points can change the leader too
         }
@@ -584,13 +642,20 @@ namespace Deepspace
 
         // ------------------------------------------------------------------ minigame UI (wall poster + floor sign)
         RectTransform miniWall, miniFloor;
-        UiThemeKit.Plate miniRibbon, miniRail;
+        UiThemeKit.Plate miniRibbon;
+        Image miniRail;
+        // Everything on the wall but the TIME'S UP sign, which takes its place.
+        RectTransform miniCard;
+        CanvasGroup miniCardGroup;
+        WallNotice timeOutBanner;
         // The whole second last heard on the minigame's 3-2-1, so each count sounds once.
         int miniCountHeard = -1;
-        // Where the wall's countdown number lives between counts; it is lent to the minigame panel while counting.
-        Transform countHome;
-        int countHomeIndex;
-        TMP_Text miniTitleText, miniKicker, miniRuleText, miniBig, miniFloorText, miniTimeText;
+        // The same for the ticks of its last MiniTickSeconds.
+        const int MiniTickSeconds = 5;
+        int miniTickHeard = -1;
+        // The floor's own 3-2-1 number, made at the first minigame.
+        CountdownNumber miniFloorCount;
+        TMP_Text miniTitleText, miniKicker, miniRuleText, miniFloorText;
         Image miniRailFill;
         readonly List<(RectTransform root, UiThemeKit.Plate bar, TMP_Text score, TMP_Text tag)> miniBars = new();
 
@@ -600,8 +665,7 @@ namespace Deepspace
             var wallParent = OptionCWallParent;
             if (wallParent == null || playArea == null) return;
             if (miniWall == null) BuildMiniUi(wallParent);
-            miniTitleText.text = MiniTitle;
-            miniRuleText.text = MiniRule;
+            WriteMiniTexts();
             miniWall.gameObject.SetActive(true); miniWall.SetAsLastSibling();
             miniFloor.gameObject.SetActive(true);
             // over the picture stage, under the cursors
@@ -610,15 +674,29 @@ namespace Deepspace
             UpdateMiniUi();
         }
 
+        void WriteMiniTexts()
+        {
+            miniKicker.text = MemoryFarmText.MinigameKicker;
+            miniTitleText.text = MiniTitle;
+            miniRuleText.text = MiniRule;
+            timeOutBanner.Write(MemoryFarmText.TimeOut);
+        }
+
         void BuildMiniUi(RectTransform wallParent)
         {
             float h = Mathf.Max(1, cutsceneArea.rect.height), u = h / 2160f;
             miniWall = UiThemeKit.Child(wallParent, "Panel == Minigame");
             UiThemeKit.Stretch(miniWall, 0);
-            var poster = MemoryFarmTheme.Sign(miniWall, "Minigame poster", MemoryFarmTheme.Cream, u, true, false, 60, 20);
+            miniCard = UiThemeKit.Child(miniWall, "Minigame card");
+            UiThemeKit.Stretch(miniCard, 0);
+            // The card's own middle, so it shrinks in place.
+            miniCard.pivot = new Vector2(.504f, .45f);
+            miniCardGroup = miniCard.gameObject.AddComponent<CanvasGroup>();
+            timeOutBanner = WallNotice.TimeUp(miniWall, h);
+            var poster = MemoryFarmTheme.Sign(miniCard, "Minigame poster", MemoryFarmTheme.Cream, u, true, false, 60, 20);
             // 2026-12-01 "Minigame UI ต้องมีแค่นี้": only the title pill and the rule card, placed as in the mock-up GamePlay5.
             UiThemeKit.Place(poster.rect, .364f, .138f, .644f, .661f);
-            miniRibbon = MemoryFarmTheme.Sign(miniWall, "Minigame ribbon", MemoryFarmTheme.BarnRed, u, true, true, 46, 16);
+            miniRibbon = MemoryFarmTheme.Sign(miniCard, "Minigame ribbon", MemoryFarmTheme.BarnRed, u, true, true, 46, 16);
             UiThemeKit.Place(miniRibbon.rect, .37f, .667f, .621f, .82f);
             if (miniRibbon.glow != null) miniRibbon.glow.enabled = false;
             // 2026-12-01 Memory Farm UI mock-up (GamePlay5): white title on the dark pill, the chicken on its left end, and
@@ -631,24 +709,22 @@ namespace Deepspace
             Style(miniKicker, miniRibbon.rect, .526f, .82f, .924f, 1.2f, h * .036f);
             // White with a thin black outline, as in the mock-up.
             MemoryFarmTheme.StyleText(miniKicker, true, Color.white, .25f, Color.black, 1);
-            miniKicker.text = "FARM MINIGAME";
-            miniRuleText = UiThemeKit.Text(miniWall, "Minigame rule", MemoryFarmTheme.Bold);
-            Style(miniRuleText, miniWall, .385f, .25f, .625f, .6f, h * .042f);
+            miniRuleText = UiThemeKit.Text(miniCard, "Minigame rule", MemoryFarmTheme.Bold);
+            Style(miniRuleText, miniCard, .385f, .28f, .625f, .6f, h * .042f);
             MemoryFarmTheme.StyleText(miniRuleText, false, MemoryFarmTheme.Ink, 0, default, 1);
             miniRuleText.textWrappingMode = TextWrappingModes.Normal;
-            miniBig = UiThemeKit.Text(miniWall, "Minigame big", MemoryFarmTheme.Black);
-            Style(miniBig, miniWall, .32f, .50f, .68f, .64f, h * .09f);
-            MemoryFarmTheme.StyleText(miniBig, true, MemoryFarmTheme.BarnRed, 0, default, 6);
-            // timer rail, same build as the question rail
-            float railH = .042f * h;
-            miniRail = UiThemeKit.MakePlate(miniWall, "Minigame rail", MemoryFarmTheme.WoodDark, MemoryFarmTheme.WoodDark, railH * .5f, 0);
-            UiThemeKit.Place(miniRail.rect, .30f, .565f, .64f, .607f);
-            var fillRect = UiThemeKit.Child(miniRail.rect, "Fill bar");
+            // The time bar along the card's bottom, in the question's timer art.
+            float railH = .03f * h;
+            var railRect = UiThemeKit.Child(miniCard, "Minigame rail");
+            UiThemeKit.Place(railRect, .404f, .207f, .604f, .237f);
+            miniRail = railRect.gameObject.AddComponent<Image>();
+            miniRail.raycastTarget = false;
+            UiThemeKit.Skin(miniRail, UiThemeKit.Shape.Rounded, MemoryFarmTheme.WoodDark, railH * .5f);
+            var fillRect = UiThemeKit.Child(railRect, "Fill bar");
             miniRailFill = fillRect.gameObject.AddComponent<Image>();
-            UiThemeKit.Skin(miniRailFill, UiThemeKit.Shape.Rounded, MemoryFarmTheme.Grass, railH * .5f - 12 * u);
-            miniTimeText = UiThemeKit.Text(miniWall, "Minigame seconds", MemoryFarmTheme.Black);
-            Style(miniTimeText, miniWall, .645f, .55f, .71f, .62f, h * .05f);
-            MemoryFarmTheme.StyleText(miniTimeText, true, MemoryFarmTheme.Ink, 0, default, 2);
+            miniRailFill.raycastTarget = false;
+            UiThemeKit.Skin(miniRailFill, UiThemeKit.Shape.Rounded, MemoryFarmTheme.Grass, railH * .5f);
+            wallSkin.DressTimer(miniRail, miniRailFill, h);
             // one column per player: a player-colour bar on a wooden base, ear-tag label underneath
             for (int i = 0; i < 6; i++)
             {
@@ -682,15 +758,26 @@ namespace Deepspace
         {
             if (miniWall == null || !miniWall.gameObject.activeSelf) return;
             bool intro = miniTime < miniIntroSeconds;
-            // 2026-12-01: the wall shows only the title pill and the rule card for the whole minigame - no score bars, timer
-            // or big countdown (players just step on the chickens / eggs to score) - and the floor shows no sign.
-            miniRuleText.gameObject.SetActive(true);
-            miniRuleText.rectTransform.anchorMin = new Vector2(.385f, .25f); miniRuleText.rectTransform.anchorMax = new Vector2(.625f, .6f);
-            miniRail.rect.gameObject.SetActive(false); miniTimeText.gameObject.SetActive(false);
-            miniBig.gameObject.SetActive(false);
+            // 2026-12-01: the wall shows only the title pill and the card for the whole minigame - no score bars - and the
+            // floor shows no sign. 2026-12-03: the card also has the time bar, and gives way to the TIME'S UP sign at the end.
+            ShowMiniTime();
             foreach (var b in miniBars) b.root.gameObject.SetActive(false);
             if (miniFloor != null) miniFloor.gameObject.SetActive(false);
             miniRibbon.rect.localScale = Vector3.one * (intro ? UiThemeKit.Punch(miniTime, .28f, .5f) : 1f);
+            float gone = Mathf.SmoothStep(0f, 1f, (miniTime - miniIntroSeconds - miniPlaySeconds) / MiniCardLeaveSeconds);
+            miniCardGroup.alpha = 1f - gone;
+            miniCard.localScale = Vector3.one * Mathf.Lerp(1f, .85f, gone);
+        }
+
+        const float MiniCardLeaveSeconds = .25f;
+
+        // Full while the rule is read, then runs down to zero while playing.
+        void ShowMiniTime()
+        {
+            float left = Mathf.Clamp(miniIntroSeconds + miniPlaySeconds - miniTime, 0f, miniPlaySeconds);
+            float ratio = left / Mathf.Max(.1f, miniPlaySeconds);
+            UiThemeKit.Place(miniRailFill.rectTransform, 0f, 0f, ratio, 1f);
+            miniRailFill.color = TimerColor(ratio);
         }
     }
 }

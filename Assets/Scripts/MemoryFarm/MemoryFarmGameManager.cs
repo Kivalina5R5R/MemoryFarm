@@ -48,7 +48,10 @@ namespace Deepspace
 
         sealed class QuestionState
         {
-            public string Text;
+            // The question in both languages. The choices are the English names the pictures and colours go by; MemoryFarmText
+            // writes them for the cards.
+            public TwoLanguageLine Line;
+            public string Text => Line.Current;
             public string[] Choices;
             public int AnswerIndex;
             public string Type;
@@ -138,6 +141,8 @@ namespace Deepspace
         [SerializeField] int sectionsPerSet = 5;
         [SerializeField] int[] farmersPerSet = { 4, 5, 6, 6, 6 };
         [SerializeField] float countdownSeconds = 3f;
+        [Tooltip("After the 3-2-1's GO sound starts, how long until the first farmer walks out.")]
+        [SerializeField, Min(0f)] float walkAfterGoSeconds = .6f;
         // บาส 2026-10-02: each farmer crosses at its own random pace (was a fixed 1.1 s) - some dash, some dawdle.
         [Tooltip("Fastest a farmer crosses the window, seconds.")]
         [SerializeField, Min(.2f)] float farmerWalkMinSeconds = 1.5f;
@@ -207,7 +212,6 @@ namespace Deepspace
 
         bool VegetableSet => currentSet == vegetableSet;
         NamedColor[] HeldTypes => VegetableSet ? vegetableTypes : animalTypes;
-        string HeldKind => VegetableSet ? "vegetable" : "animal";
 
         readonly List<PlayerState> players = new();
         readonly List<ParadeItem> parade = new();
@@ -256,7 +260,7 @@ namespace Deepspace
         int[] replayLastZone = new int[0];
         float[] replaySwitchTimeLeft = new float[0];
 
-        void OnDisable() { RemoveArenaStart(); if (ReplayLog.CurrentGame == ReplayGame) ReplayLog.EndSession("unloaded"); sceneJuice?.Clear(); if (farmVfx != null) farmVfx.Clear(); }
+        void OnDisable() { StopFollowingLanguage(); RemoveArenaStart(); if (ReplayLog.CurrentGame == ReplayGame) ReplayLog.EndSession("unloaded"); sceneJuice?.Clear(); if (farmVfx != null) farmVfx.Clear(); }
 
         void Start()
         {
@@ -280,12 +284,16 @@ namespace Deepspace
             if (!TryGetComponent(out FloorStandButtons standButtons)) standButtons = gameObject.AddComponent<FloorStandButtons>();
             standButtons.Configure(playArea, floorPlayers);
             InstallBarnInterior();
+            TurnOnThaiMarks();
             InstallArenaStart();
             ShowMenu();
         }
 
         void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            UpdateLauncherKeys();
+#endif
             if (Time.timeScale <= 0f) return;
             if (InputArea == null) return;
             TintPlayerMarkers();
@@ -588,10 +596,22 @@ namespace Deepspace
             SetTimerBar(1f);
         }
 
+        // 2026-12-03 "ก่อนเริ่มรอบเดินในด่านที่ 2 ต้องนับ 3 2 1": every set after the first counts down on the wall before its
+        // first walk, once its new place and rule card are done. The first set counts on the way into the barn.
+        int countedSet;
+
+        bool SetCountDue() => currentSet > 1 && currentSection == 1 && countedSet != currentSet;
+
         void StartWatch()
         {
             if (SetSceneDue()) { StartSetSceneChange(); return; }
             if (RuleCardDue()) { StartRuleCard(); return; }   // แบบ C: sets 4 and 5 open with their rule card
+            if (SetCountDue())
+            {
+                countedSet = currentSet;
+                StartCountdown();
+                return;
+            }
             sceneJuice?.Clear();
             if (farmVfx != null) farmVfx.Clear();
             state = GameState.Watch;
@@ -637,12 +657,18 @@ namespace Deepspace
             int second = Mathf.CeilToInt(stateTimer);
             if (second >= 1 && second != countdownSecondHeard && sfx != null) sfx.Play(MemoryFarmSound.Count, CountdownLandSeconds - CountSoundLead);
             countdownSecondHeard = second;
+            bool counting = stateTimer > 0f;
             stateTimer -= dt;
             if (stateTimer > 0f) return;
 
-            if (countdownNumber != null) countdownNumber.Hide();
-            // GO lands on the count's beat: each count note sounds CountdownLandSeconds into its second, so GO waits as long.
-            if (sfx != null) sfx.Play(MemoryFarmSound.Go, CountdownLandSeconds);
+            if (counting)
+            {
+                if (countdownNumber != null) countdownNumber.Hide();
+                // GO lands on the count's beat: each count note sounds CountdownLandSeconds into its second, so GO waits as long.
+                if (sfx != null) sfx.Play(MemoryFarmSound.Go, CountdownLandSeconds);
+            }
+            // 2026-12-03: the first farmer walks out only after GO has been heard, not right after the 1.
+            if (stateTimer > -(CountdownLandSeconds + walkAfterGoSeconds)) return;
             StartWatch();
         }
 
@@ -653,6 +679,8 @@ namespace Deepspace
                 StartQuestion();
                 return;
             }
+
+            if (MissingNoticeHolds(dt)) return;
 
             walkTimer += dt;
             MoveCurrentFarmer(Mathf.Clamp01(walkTimer / Mathf.Max(0.05f, currentWalkSeconds)));
@@ -736,6 +764,7 @@ namespace Deepspace
             HideQuestion();
             SetSetAndSectionVisible(false);
             SetStagePauseVisible(true);
+            WriteStagePauseTitle();
             UpdateStagePauseText();
             if (sfx != null) sfx.Play(MemoryFarmSound.Break);
         }
@@ -798,7 +827,8 @@ namespace Deepspace
         {
             if (missingThisParade) { MakeMissingQuestion(); return; }
             int kind = NextQuestionKind();   // DOUBLE QUESTION never asks the same kind twice
-            string text;
+            TwoLanguageLine line;
+            string prefix = QuestionPrefix();
             string correct;
             string[] pool;
             string type;
@@ -806,7 +836,7 @@ namespace Deepspace
             if (kind == 0)
             {
                 int i = UnityEngine.Random.Range(0, parade.Count);
-                text = $"What {HeldKind} did the {Ordinal(i)} farmer carry?";
+                line = MemoryFarmText.AskCarriedAt(prefix, VegetableSet, i + 1, Ordinal(i));
                 correct = HeldTypes[parade[i].Held].Name;
                 pool = Names(HeldTypes);
                 type = "animal_at_position";
@@ -816,7 +846,7 @@ namespace Deepspace
                 int i = UnityEngine.Random.Range(0, parade.Count);
                 int farmer = parade[i].Farmer;
                 int firstIndex = parade.FindIndex(x => x.Farmer == farmer);
-                text = $"What did the first {farmerTypes[farmer].Name} farmer carry?";
+                line = MemoryFarmText.AskFirstOfColour(prefix, farmerTypes[farmer].Name);
                 correct = HeldTypes[parade[firstIndex].Held].Name;
                 pool = Names(HeldTypes);
                 type = "first_color_farmer_animal";
@@ -827,7 +857,7 @@ namespace Deepspace
                 int count = 0;
                 foreach (var item in parade)
                     if (item.Held == held) count++;
-                text = $"How many {HeldTypes[held].Plural} were in this parade?";
+                line = MemoryFarmText.AskHowMany(prefix, HeldTypes[held].Name, HeldTypes[held].Plural);
                 correct = count.ToString();
                 pool = CountChoices(count, parade.Count, Mathf.Max(2, Mathf.Min(4, choiceImages.Count)));
                 type = "animal_count";
@@ -835,14 +865,14 @@ namespace Deepspace
             else
             {
                 int i = UnityEngine.Random.Range(0, parade.Count);
-                text = $"What shirt color did the {Ordinal(i)} farmer wear?";
+                line = MemoryFarmText.AskShirtAt(prefix, i + 1, Ordinal(i));
                 correct = farmerTypes[parade[i].Farmer].Name;
                 pool = Names(farmerTypes);
                 type = "shirt_color_at_position";
             }
 
             var choices = ShuffleTake(pool, correct, Mathf.Max(2, Mathf.Min(4, choiceImages.Count)));
-            question = new QuestionState { Text = QuestionPrefix() + text, Choices = choices, AnswerIndex = Array.IndexOf(choices, correct), Type = type,
+            question = new QuestionState { Line = line, Choices = choices, AnswerIndex = Array.IndexOf(choices, correct), Type = type,
                 SizingWords = kind == 2 ? CountSizingWords : kind == 3 ? Names(farmerTypes) : HeldSizingWords() };
         }
 
@@ -859,16 +889,26 @@ namespace Deepspace
 
         void ApplyQuestionToUi()
         {
-            if (questionText != null) questionText.text = question != null ? question.Text : string.Empty;
             for (int i = 0; i < choiceImages.Count; i++)
             {
                 bool active = question != null && i < question.Choices.Length;
                 choiceImages[i].gameObject.SetActive(active);
-                if (choiceTexts.Count > i && choiceTexts[i] != null) choiceTexts[i].text = active ? question.Choices[i] : string.Empty;
                 if (active) ShowAnswerPicture(i, question.Choices[i]);
                 PaintChoice(i, active ? ChoiceLook.Open : ChoiceLook.Hidden);
             }
-            if (question != null) FitChoiceTexts(question.SizingWords ?? question.Choices);
+            WriteQuestionTexts();
+        }
+
+        // The question and the cards' words, in the language of the moment.
+        void WriteQuestionTexts()
+        {
+            if (questionText != null) questionText.text = question != null ? question.Text : string.Empty;
+            for (int i = 0; i < choiceTexts.Count; i++)
+            {
+                if (choiceTexts[i] == null) continue;
+                choiceTexts[i].text = question != null && i < question.Choices.Length ? MemoryFarmText.Answer(question.Choices[i]) : string.Empty;
+            }
+            if (question != null) FitChoiceTexts(MemoryFarmText.Answers(question.SizingWords ?? question.Choices));
         }
 
         // An animal or vegetable shows itself faintly behind the word, and a count shows nothing. บาส 2026-11-10: a shirt
@@ -1019,6 +1059,7 @@ namespace Deepspace
             if (sfx == null) return;
             if (anyCorrect) sfx.Play(MemoryFarmSound.Correct);
             else if (anyWrong) sfx.Play(MemoryFarmSound.Wrong);
+            else sfx.Play(MemoryFarmSound.NoAnswer);
             if (anyStreak) sfx.Play(MemoryFarmSound.Streak, .3f);
         }
 
@@ -1031,7 +1072,7 @@ namespace Deepspace
             bool fast = fastAnswerBonus > 0 && player.AnswerSince <= fastAnswerSeconds;   // A (บาส 2026-11-02)
             int gained=(scorePerCorrect + Mathf.Min(maxStreakBonus, Mathf.Max(0, player.Streak - 1) * 2) + (fast ? fastAnswerBonus : 0))*ScoreMultiplier; // final set x2
             player.Score += gained;
-            if(player.Cursor!=null)sceneJuice?.Reward(sceneJuice.Local(player.Cursor),"+"+gained+(ScoreMultiplier>1?" ×"+ScoreMultiplier:"")+(player.Streak>1?"  STREAK "+player.Streak:"")+(fast?"  FAST":""),new Color(1f,.87f,.35f));
+            if(player.Cursor!=null)sceneJuice?.Reward(sceneJuice.Local(player.Cursor),"+"+gained+(ScoreMultiplier>1?" ×"+ScoreMultiplier:"")+(player.Streak>1?"  "+MemoryFarmText.Streak+" "+player.Streak:"")+(fast?"  "+MemoryFarmText.Fast:""),new Color(1f,.87f,.35f));
         }
 
         void ShowCurrentFarmer()
@@ -1054,6 +1095,7 @@ namespace Deepspace
         void ClearParadeViews()
         {
             if(modelStage!=null)modelStage.Clear();
+            missingNotice?.Hide();
         }
 
         void HideQuestion()
@@ -1078,6 +1120,11 @@ namespace Deepspace
         void UpdateStagePauseText()
         {
             if (stagePauseCountdownText == null) return;
+            if (TutorialLanguage.Thai)
+            {
+                stagePauseCountdownText.text = MemoryFarmText.NextSetIn(Mathf.CeilToInt(Mathf.Max(0f, stateTimer)));
+                return;
+            }
             string template = string.IsNullOrWhiteSpace(stagePauseCountdownTemplate)
                 ? "Next Stage In : N"
                 : stagePauseCountdownTemplate;
@@ -1117,7 +1164,12 @@ namespace Deepspace
             ReportArenaScores();   // scores to the Fortal launcher (.Arena.cs)
             farmVfx?.Celebrate();
             sceneJuice?.Celebrate(new Color(.55f,1f,.35f,.6f));
-            if (sfx != null) sfx.Play(MemoryFarmSound.Result);
+            if (sfx != null)
+            {
+                sfx.Play(MemoryFarmSound.Result);
+                // Its ticks last as long as the scores count up, and its ding is the landing.
+                sfx.Play(MemoryFarmSound.ScoreCount, CountDelay);
+            }
             if (music != null) music.Duck(3f);
         }
 
@@ -1141,10 +1193,12 @@ namespace Deepspace
 
         void UpdateHud()
         {
+            // The time bar goes away while the answer shows and is back for the next question.
+            if (answerTimerScrollbar != null) answerTimerScrollbar.gameObject.SetActive(state != GameState.Reveal);
             if (prototypeHud != null)
             {
                 prototypeHud.ShowState(state.ToString(), players.Count);
-                if (question != null) answerBoard?.Show(state == GameState.Reveal, question.Text, question.Choices[question.AnswerIndex]);
+                if (question != null) answerBoard?.Show(state == GameState.Reveal, question.Text, MemoryFarmText.Answer(question.Choices[question.AnswerIndex]));
                 for (int i = 0; i < players.Count; i++)
                 {
                     var player = players[i];
@@ -1158,14 +1212,14 @@ namespace Deepspace
             {
                 string middle = state switch
                 {
-                    GameState.Watch when rewatching => "WHO IS MISSING?",
-                    GameState.Break => $"NEXT SET IN {Mathf.CeilToInt(stateTimer)}",
-                    GameState.Result => "RESULT",
+                    GameState.Watch when rewatching => MemoryFarmText.WhoIsMissing,
+                    GameState.Break => MemoryFarmText.NextSetIn(Mathf.CeilToInt(stateTimer)),
+                    GameState.Result => MemoryFarmText.Result,
                     _ => QuestionLabel(),
                 };
                 int farmers = parade.Count > 0 ? parade.Count : FarmersThisSet();
                 int farmersSeen = state == GameState.Watch ? Mathf.Min(walkingIndex + 1, farmers) : farmers;
-                topBar.Show($"SET {currentSet}-{(int)setCount}", middle, $"{farmersSeen}/{farmers}");   // "SET 1-5" as in the UI mock-up
+                topBar.Show(MemoryFarmText.SetPill(currentSet, (int)setCount), middle, $"{farmersSeen}/{farmers}");   // "SET 1-5" as in the UI mock-up
             }
 
             if (state == GameState.Reveal && question != null)

@@ -18,6 +18,13 @@ namespace Deepspace
         const float BreathAmount = .035f;
         const float BreathSeconds = 2.4f;
 
+        // 2026-12-03: whenever the menu opens, the logo drops in from above, squashes as it lands, rocks and settles, and then
+        // breathes. Times in seconds; the fall is a fraction of the menu's height.
+        const float EntranceDelay = .4f, FallSeconds = .42f, SettleSeconds = 1.2f, FallFrom = .85f, AppearSeconds = .12f;
+        const float FallStretch = .07f, LandSquash = .16f, LandRock = 4.5f, SquashSpeed = 15f, RockSpeed = 11f, SettleRate = 5f;
+        // A long frame (the scene has just loaded) may not skip the entrance.
+        const float LongestFrame = .05f;
+
         // When the game starts (PlayExit), as if the camera pushes forward past them before it zooms to the barn door: the
         // tagline bar drops a little and fades first, then the logo grows, floats up and fades (2026-12-01, replacing a swell
         // and shrink that looked out of place). Times in seconds; moves are fractions of the menu's height.
@@ -29,7 +36,11 @@ namespace Deepspace
 
         RectTransform logo, tagline;
         float age;
-        bool exiting;
+        bool exiting, falling;
+
+        // Raised as the logo starts to fall in, and as it starts to leave.
+        public event Action FallStarted;
+        public event Action ExitStarted;
 
         // Adds the logo and tagline to the menu panel once; null when the panel or the art is missing.
         public static MenuLogo Attach(RectTransform menuPanel, TMP_FontAsset font)
@@ -71,12 +82,12 @@ namespace Deepspace
             return rect;
         }
 
-        // Back at the menu: the logo is whole again and breathes.
+        // Back at the menu: the logo comes in again (Update).
         void OnEnable()
         {
             age = 0f;
-            exiting = false;
-            SetPiece(logo, 1f, 0f, 1f);
+            exiting = falling = false;
+            SetPiece(logo, 1f, 0f, 0f);
             SetPiece(tagline, 1f, 0f, 1f);
         }
 
@@ -85,6 +96,7 @@ namespace Deepspace
         {
             if (logo == null || !isActiveAndEnabled) { done?.Invoke(); return; }
             exiting = true;
+            ExitStarted?.Invoke();
             StartCoroutine(Exit(done));
         }
 
@@ -115,6 +127,7 @@ namespace Deepspace
         {
             if (piece == null) return;
             piece.localScale = Vector3.one * scale;
+            piece.localRotation = Quaternion.identity;
             piece.anchoredPosition = new Vector2(0f, rise);
             if (piece.TryGetComponent(out RawImage image)) image.color = new Color(1f, 1f, 1f, alpha);
             foreach (var text in piece.GetComponentsInChildren<TMP_Text>(true)) text.alpha = alpha;
@@ -123,9 +136,42 @@ namespace Deepspace
         void Update()
         {
             if (logo == null || exiting) return;
-            age += Time.unscaledDeltaTime;
-            float breath = .5f - .5f * Mathf.Cos(age / BreathSeconds * Mathf.PI * 2f);
-            logo.localScale = Vector3.one * (1f + BreathAmount * breath);
+            age += Mathf.Min(Time.unscaledDeltaTime, LongestFrame);
+            float entering = age - EntranceDelay;
+            if (entering >= 0f && !falling)
+            {
+                falling = true;
+                FallStarted?.Invoke();
+            }
+            if (entering < FallSeconds) PoseFall(entering);
+            else if (entering < FallSeconds + SettleSeconds) PoseLanding(entering - FallSeconds);
+            else PoseBreath(entering - FallSeconds - SettleSeconds);
+        }
+
+        // Out of sight until the fall starts, then down faster and faster, a little stretched on the way.
+        void PoseFall(float time)
+        {
+            float height = Mathf.Max(1f, ((RectTransform)transform).rect.height);
+            float fallen = Mathf.Clamp01(time / FallSeconds);
+            SetPiece(logo, 1f, (1f - fallen * fallen) * FallFrom * height, Mathf.Clamp01(time / AppearSeconds));
+            float stretch = FallStretch * Mathf.Sin(fallen * Mathf.PI);
+            logo.localScale = new Vector3(1f - stretch, 1f + stretch, 1f);
+        }
+
+        // The squash and the rock both die away. The logo shrinks towards its bottom edge, which stays where it landed.
+        void PoseLanding(float time)
+        {
+            float left = Mathf.Exp(-SettleRate * time) * (1f - time / SettleSeconds);
+            float squash = LandSquash * left * Mathf.Sin(SquashSpeed * time);
+            SetPiece(logo, 1f, -squash * logo.rect.height * .5f, 1f);
+            logo.localScale = new Vector3(1f + squash, 1f - squash, 1f);
+            logo.localRotation = Quaternion.Euler(0f, 0f, LandRock * left * Mathf.Sin(RockSpeed * time));
+        }
+
+        void PoseBreath(float time)
+        {
+            float breath = .5f - .5f * Mathf.Cos(time / BreathSeconds * Mathf.PI * 2f);
+            SetPiece(logo, 1f + BreathAmount * breath, 0f, 1f);
         }
     }
 }

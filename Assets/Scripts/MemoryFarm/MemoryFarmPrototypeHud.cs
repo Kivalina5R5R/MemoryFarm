@@ -38,7 +38,6 @@ namespace Deepspace
         // 2026-11-27 "เอาคำตรงจอพื้นไปอยู่จอกำแพงด้านล่าง จอพื้นควรไม่มีอะไร": the Watch line moved to a sign along the bottom of
         // the wall, since players hardly look down; the floor sign stays hidden. Built at runtime on first use.
         TMP_Text wallWatch;
-        const string WatchLine = "Watch the farmers and remember the sequence";
         readonly UiThemeKit.Plate[] tagPlates = new UiThemeKit.Plate[6], tagBands = new UiThemeKit.Plate[6];
         readonly int[] shownScores = { -1, -1, -1, -1, -1, -1 };
         readonly float[] punchAge = { 9, 9, 9, 9, 9, 9 };
@@ -77,7 +76,7 @@ namespace Deepspace
             UiThemeKit.Place(watchSign.rect, .16f, .41f, .84f, .59f);
             floorWatch = Text(floor, "Memory Farm == Watch Instruction", .19f, .43f, .81f, .57f, floor.rect.height * .07f);
             MemoryFarmTheme.StyleText(floorWatch, true, MemoryFarmTheme.Ink, 0, default, 3);
-            floorWatch.text = WatchLine;   // kept hidden: the wall shows this line now (EnsureWallWatch)
+            floorWatch.text = MemoryFarmText.WatchLine;   // kept hidden: the wall shows this line now (EnsureWallWatch)
             // Under the player cursors, so nobody's ring disappears behind the sign.
             var cursors = floor.Find("Panel == Character");
             if (cursors != null)
@@ -177,6 +176,7 @@ namespace Deepspace
             EnsureWallWatch();
             if (wallWatch != null)
             {
+                wallWatch.text = MemoryFarmText.WatchLine.ToUpperInvariant();
                 wallWatch.gameObject.SetActive(phase == "Watch");
                 UiThemeKit.Sync(wallWatchPlate, wallWatch);
             }
@@ -348,7 +348,6 @@ namespace Deepspace
             wallWatch.fontSize = h * .038f;
             wallWatch.characterSpacing = 8f;
             wallWatch.wordSpacing = 25f;
-            wallWatch.text = WatchLine.ToUpperInvariant();
             band.rectTransform.SetAsLastSibling();
             wallWatch.transform.SetAsLastSibling();
             wallWatch.gameObject.SetActive(false);

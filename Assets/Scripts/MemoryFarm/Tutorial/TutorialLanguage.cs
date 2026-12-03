@@ -2,9 +2,9 @@ using System;
 
 namespace Deepspace
 {
-    // 2026-11-27: the language of the "how to play" slides, set by the web launcher's TH/EN button. The rest of Memory
-    // Farm has English UI only, so this switches the tutorial text and nothing else. Thai is the default, the same as
-    // the deepspace and Boss Slayer slides.
+    // 2026-11-27: the language set by the web launcher's TH/EN button. It started with the "how to play" slides; since
+    // 2026-12-03 the whole game follows it (MemoryFarmText). Thai is the default, the same as the deepspace and Boss
+    // Slayer slides.
     public static class TutorialLanguage
     {
         public const string ThaiCode = "th";

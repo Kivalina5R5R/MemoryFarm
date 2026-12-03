@@ -5,265 +5,290 @@ using UnityEngine.UI;
 
 namespace Deepspace
 {
-    // 2026-11-27, from Boss Slayer's TutorialSlides (บาส 2026-10-29, deepspace): the "how to play" tutorial - four
-    // themed slides over the whole wall, opened only by the web launcher's TUTORIAL button
-    // (MemoryFarmArenaLink). Pages turn by themselves every PageSeconds until the launcher picks a page; it closes itself
-    // when a session starts, so it never covers real play. Built at runtime and destroyed on close.
+    // The "how to play" slides, opened by the web launcher's TUTORIAL button (MemoryFarmArenaRemote; H in the Editor).
+    // 2026-12-03: they stand on the wall's own world-space canvas, like every other screen of the game, instead of a screen
+    // overlay. A wooden sign hangs on two ropes over the dimmed menu, so it belongs to the farm instead of lying on top of it:
+    // the rule cards' dark title pill on its top edge, the words on the left of a plain cream board, and on the right a
+    // demonstration made of the game's own pieces (TutorialDemo). Pages turn by themselves every PageSeconds until the
+    // launcher picks a page; the slides close when a session starts. Built when opened and destroyed on close.
     public sealed class TutorialSlides : MonoBehaviour
     {
-        public const float PageSeconds = 6f;
-        const float Fade = .35f;
-        public const string ObjectName = "Tutorial Slides (Wall)";
+        public const float PageSeconds = 8f;
+        public const string ObjectName = "Panel == How To Play";
+        private const float Fade = .35f;
+        private static readonly Vector2 TrackSlice = new(20, 18), PillSlice = new(72, 70);
+        private static readonly Color Ground = UiThemeKit.Rgb(0xF1E5CA);
 
-        TutorialShowcase showcase;
-        Canvas canvas;
-        CanvasGroup group;
-        RawImage picture;
-        AspectRatioFitter pictureFit;
-        TMP_Text kicker, heading, headingThai, body, pageLabel;
-        Image progress;
-        Image[] dots;
-        int page;
-        float pageAge, alpha;
-        bool closing;
+        // The sign's place on the wall, and its wood in units of a 2160 px wall.
+        private const float PanelLeft = .13f, PanelBottom = .07f, PanelRight = .87f, PanelTop = .86f;
+        private const float SignRadius = 90f, RimWidth = 12f, WoodWidth = 50f, ShadowDrop = 26f, RopeWidth = 64f;
+        private const float WallDesignHeight = 2160f;
+        private static readonly Color Shade = new(0f, 0f, 0f, .4f), Shadow = new(0f, 0f, 0f, .35f);
+
+        // It drops in from above by this much of the wall's height, dips a little too far and settles.
+        private const float DropFrom = .3f, DropSeconds = .6f, DropDip = 1.4f;
+
+        // The text column and the demonstration, as fractions of the sign.
+        private const float TextLeft = .045f, TextRight = .355f, DemoLeft = .385f, DemoRight = .965f, DemoTop = .91f;
+
+        // One page on the sign. While pages change, the old one fades out before the new one fades in.
+        private sealed class PageView
+        {
+            public PageView(RectTransform rect, CanvasGroup group, TutorialDemo demo)
+            {
+                Rect = rect;
+                Group = group;
+                Demo = demo;
+            }
+
+            public RectTransform Rect { get; }
+            public CanvasGroup Group { get; }
+            public TutorialDemo Demo { get; }
+        }
+
+        private Func<bool> allowed;
+        private CanvasGroup group;
+        private RectTransform hanging;
+        private RectTransform panel;
+        private RectTransform pageLayer;
+        private Image[] progress;
+        private PageView current;
+        private PageView previous;
+        private float pageAge;
+        private float previousAge;
+        private float alpha;
+        private float openAge;
+        private bool closing;
         // Set once the launcher's BACK / NEXT picked a page: the timer stops turning pages and the last page stays up.
-        bool heldByLauncher;
+        private bool heldByLauncher;
 
         public static TutorialSlides Active { get; private set; }
-        public int Page => page;
-        public int PageCount => showcase.pages.Length;
-        public event Action Closed;
+        public int Page { get; private set; }
 
-        public static TutorialSlides Open(TutorialShowcase showcase)
+        // allowed: false once a game starts, which closes the slides.
+        public static TutorialSlides Open(RectTransform wall, Func<bool> allowed)
         {
             if (Active != null) return Active;
-            var slides = new GameObject(ObjectName).AddComponent<TutorialSlides>();
-            slides.showcase = showcase;
+
+            var holder = new GameObject(ObjectName, typeof(RectTransform)) { layer = wall.gameObject.layer };
+            holder.transform.SetParent(wall, false);
+            UiThemeKit.Stretch((RectTransform)holder.transform, 0f);
+            var slides = holder.AddComponent<TutorialSlides>();
+            slides.allowed = allowed;
             slides.Build();
-            slides.closing = false; slides.alpha = 0; slides.group.alpha = 0;
             slides.Show(0);
             Active = slides;
             return slides;
         }
 
-        // TH/EN pressed while the slides run: same page, new language
-        void OnEnable() => TutorialLanguage.Changed += Relabel;
-        void OnDisable() => TutorialLanguage.Changed -= Relabel;
+        // TH/EN pressed while the slides run: same page, new language.
+        private void OnEnable() => TutorialLanguage.Changed += Relabel;
+        private void OnDisable() => TutorialLanguage.Changed -= Relabel;
 
-        public void Close() => closing = true;
+        // Raised once, as the sign starts to leave.
+        public event Action Closing;
+
+        public void Close()
+        {
+            if (closing) return;
+            closing = true;
+            Closing?.Invoke();
+        }
 
         // The launcher's BACK / NEXT: pageNumber starts at 1; out-of-range numbers are clamped.
         public void GoToPage(int pageNumber)
         {
-            if (showcase == null || closing) return;
+            if (closing) return;
             heldByLauncher = true;
-            Show(Mathf.Clamp(pageNumber - 1, 0, showcase.pages.Length - 1));
+            Show(Mathf.Clamp(pageNumber - 1, 0, TutorialShowcase.PageCount - 1));
         }
 
-        void Update()
+        private void Update()
         {
-            if (showcase == null) { gameObject.SetActive(false); return; }   // switched on by hand (not by Open)
-            if (!closing && showcase.tutorialAllowed != null && !showcase.tutorialAllowed()) closing = true;   // a game started
-            alpha = Mathf.MoveTowards(alpha, closing ? 0 : 1, Time.unscaledDeltaTime / Fade);
-            group.alpha = alpha;
+            if (!closing && allowed != null && !allowed()) Close();
+            alpha = Mathf.MoveTowards(alpha, closing ? 0f : 1f, Time.unscaledDeltaTime / Fade);
+            pageAge += Time.unscaledDeltaTime;
+            openAge += Time.unscaledDeltaTime;
+            Pose();
             if (closing)
             {
-                if (alpha <= 0) Finish();
+                if (alpha <= 0f) Destroy(gameObject);
                 return;
             }
-            if (heldByLauncher) { progress.fillAmount = 1f; return; }
-            pageAge += Time.unscaledDeltaTime;
-            progress.fillAmount = Mathf.Clamp01(pageAge / PageSeconds);
-            if (pageAge < PageSeconds) return;
-            if (page + 1 < showcase.pages.Length) Show(page + 1);
-            else closing = true;
+            if (heldByLauncher || pageAge < PageSeconds) return;
+            if (Page + 1 < TutorialShowcase.PageCount) Show(Page + 1);
+            else Close();
         }
 
-        // บาส 2026-11-02 bug hunt: Show() restarts the page timer; a language swap only re-renders
-        // the text, so keep the page's age (and its progress bar) where it was
-        void Relabel()
+        private void OnDestroy()
         {
-            if (showcase == null) return;
-            float age = pageAge;
-            Show(page);
-            pageAge = age;
-        }
-
-        // closed: the slides are destroyed (Open builds a fresh set)
-        void Finish()
-        {
+            Remove(ref previous);
+            Remove(ref current);
             if (Active == this) Active = null;
-            var closed = Closed;
-            Closed = null;
-            closed?.Invoke();
-            Destroy(gameObject);
         }
 
-        void OnDestroy()
+        // Draws the slides as they are at this page age.
+        private void Pose()
         {
-            if (Active == this) { Active = null; Closed?.Invoke(); }
+            group.alpha = alpha;
+            hanging.anchoredPosition = new Vector2(0f, (closing ? 1f - alpha : DropLeft(openAge)) * DropFrom * hanging.rect.height);
+            float pageAlpha = previous != null ? Mathf.Clamp01(pageAge / Fade * 2f - 1f) : 1f;
+            current.Group.alpha = pageAlpha;
+            current.Demo.Pose(pageAge, alpha * pageAlpha);
+            if (previous != null) PosePrevious();
+            for (int i = 0; i < progress.Length; i++)
+                progress[i].fillAmount = i < Page ? 1f : i > Page ? 0f : heldByLauncher ? 1f : Mathf.Clamp01(pageAge / PageSeconds);
         }
 
-        void Show(int index)
+        // How far the sign still is from its place: 1 at first, below 0 while it dips, 0 at rest.
+        private static float DropLeft(float age)
         {
-            page = index; pageAge = 0;
-            var p = showcase.pages[index];
-            // Thai: the English heading + its Thai line under it (the 2026-10-29 look) and Thai body;
-            // English: the heading alone and the English body (Lang, 2026-10-30)
-            kicker.text = TutorialLanguage.Pick("HOW TO PLAY", "วิธีเล่น");
-            heading.text = p.heading;
-            headingThai.text = TutorialLanguage.Thai ? p.headingThai : "";
-            var lines = TutorialLanguage.Thai || p.linesEn == null ? p.lines : p.linesEn;
-            body.text = "• " + string.Join("\n• ", lines);
-            pageLabel.text = $"{index + 1} / {showcase.pages.Length}";
-            var tex = showcase.Load(p.image);
-            picture.texture = tex;
-            picture.enabled = tex != null;
-            if (tex != null) pictureFit.aspectRatio = tex.width / (float)Mathf.Max(1, tex.height);
-            for (int i = 0; i < dots.Length; i++)
-                dots[i].color = i == index ? showcase.accent : UiThemeKit.Alpha(showcase.muted, i < index ? .7f : .3f);
+            float t = Mathf.Clamp01(age / DropSeconds) - 1f;
+            return -(t * t * ((DropDip + 1f) * t + DropDip));
         }
 
-        void Build()
+        private void PosePrevious()
         {
-            canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.targetDisplay = Fortal.Display.DisplayOutput.WallDisplayIndex;
-            canvas.sortingOrder = 30000;
-            var scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(4096, 1080);   // the wall is 8192 x 2160 (3.8 : 1)
-            scaler.matchWidthOrHeight = 1;
-            group = gameObject.AddComponent<CanvasGroup>();
-            group.alpha = 0; group.blocksRaycasts = false; group.interactable = false;
+            float left = 1f - Mathf.Clamp01(pageAge / Fade * 2f);
+            previous.Group.alpha = left;
+            previous.Demo.Pose(previousAge, alpha * left);
+            if (pageAge >= Fade) Remove(ref previous);
+        }
+
+        private void Show(int index)
+        {
+            Remove(ref previous);
+            previous = current;
+            previousAge = pageAge;
+            Page = index;
+            pageAge = 0f;
+            current = BuildPage(TutorialShowcase.Page(index));
+            Pose();
+        }
+
+        // The same page written again, without restarting its timer or its fade.
+        private void Relabel()
+        {
+            if (current == null) return;
+            Remove(ref previous);
+            Remove(ref current);
+            current = BuildPage(TutorialShowcase.Page(Page));
+            Pose();
+        }
+
+        private static void Remove(ref PageView view)
+        {
+            if (view == null) return;
+            view.Demo.Release();
+            if (view.Rect != null) Destroy(view.Rect.gameObject);
+            view = null;
+        }
+
+        // ------------------------------------------------------------------ layout
+        private void Build()
+        {
             var root = (RectTransform)transform;
-            var s = showcase;
-            var headFont = s.Headline();
-            var thai = TutorialShowcase.Thai();
+            group = gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+            group.interactable = false;
 
-            var ground = UiThemeKit.Child(root, "Ground");
-            UiThemeKit.Stretch(ground, 0);
-            ground.gameObject.AddComponent<Image>().color = UiThemeKit.Alpha(s.ground, .94f);
+            UiThemeKit.Paint(root, Shade);
+            hanging = UiThemeKit.Child(root, "Hanging sign");
+            UiThemeKit.Stretch(hanging, 0f);
+            BuildSign(root.rect.height / WallDesignHeight);
 
-            // the game's own backdrop, faint, so the slides read as part of the game
-            var back = s.Load(s.backdrop);
-            if (back != null)
-            {
-                var b = UiThemeKit.Child(root, "Backdrop");
-                UiThemeKit.Stretch(b, 0);
-                var raw = b.gameObject.AddComponent<RawImage>();
-                raw.texture = back; raw.color = new Color(1, 1, 1, .18f); raw.raycastTarget = false;
-                Cover(raw, back, 4096f / 1080f);
-                var shade = UiThemeKit.Child(root, "Shade");
-                UiThemeKit.Stretch(shade, 0);
-                shade.gameObject.AddComponent<Image>().color = UiThemeKit.Alpha(s.ground, .55f);
-            }
-
-            // left: the picture in a themed frame
-            var card = UiThemeKit.MakePlate(root, "Picture Card", s.frame, s.panel, 28, 10, true, UiThemeKit.Alpha(s.frame, .5f), true, s.shape);
-            UiThemeKit.Place(card.rect, .035f, .1f, .5f, .9f);
-            if (card.glow != null) card.glow.color = UiThemeKit.Alpha(s.accent, .35f);
-            var frameArea = UiThemeKit.Child(card.fill.rectTransform, "Picture Area");
-            UiThemeKit.Stretch(frameArea, 14);
-            frameArea.gameObject.AddComponent<RectMask2D>();
-            var pic = UiThemeKit.Child(frameArea, "Picture");
-            UiThemeKit.Place(pic, 0, 0, 1, 1);
-            picture = pic.gameObject.AddComponent<RawImage>();
-            picture.raycastTarget = false;
-            pictureFit = pic.gameObject.AddComponent<AspectRatioFitter>();
-            pictureFit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;   // fill the frame, crop the overflow
-
-            // right: header strip, page title, the rules
-            var logoTex = s.Load(s.logo);
-            if (logoTex != null)
-            {
-                // fitted by an AspectRatioFitter: the overlay canvas has no size yet here, so UiThemeKit.Logo's maths is off
-                var box = UiThemeKit.Child(root, "Logo Box");
-                UiThemeKit.Place(box, .8f, .7f, .975f, .97f);
-                var l = UiThemeKit.Child(box, "Logo");
-                UiThemeKit.Place(l, 0, 0, 1, 1);
-                var raw = l.gameObject.AddComponent<RawImage>();
-                raw.texture = logoTex; raw.raycastTarget = false;
-                var fit = l.gameObject.AddComponent<AspectRatioFitter>();
-                fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-                fit.aspectRatio = logoTex.width / (float)Mathf.Max(1, logoTex.height);
-            }
-            var highlight = Highlight(s);
-            kicker = UiThemeKit.Text(root, "Kicker", headFont);
-            UiThemeKit.Place((RectTransform)kicker.transform, .54f, .86f, .78f, .94f);
-            kicker.text = "HOW TO PLAY";
-            Style(kicker, 46, highlight, TextAlignmentOptions.MidlineLeft);
-            kicker.characterSpacing = 6;
-
-            heading = UiThemeKit.Text(root, "Heading", headFont);
-            UiThemeKit.Place((RectTransform)heading.transform, .54f, .69f, .79f, .85f);
-            Style(heading, 120, Color.white, TextAlignmentOptions.MidlineLeft);
-            heading.enableAutoSizing = true; heading.fontSizeMin = 60; heading.fontSizeMax = 120;
-            if (s.ink != Color.white) UiThemeKit.ApplyOutline(heading, .18f, s.ground);
-
-            headingThai = UiThemeKit.Text(root, "Heading Thai", thai);
-            UiThemeKit.Place((RectTransform)headingThai.transform, .54f, .565f, .97f, .69f);
-            Style(headingThai, 72, highlight, TextAlignmentOptions.MidlineLeft);
-            // Thai's tall line box does not fit an ellipsis check at this height and TMP then hides the whole line
-            headingThai.overflowMode = TextOverflowModes.Overflow;
-
-            var rule = UiThemeKit.Child(root, "Rule");
-            UiThemeKit.Place(rule, .54f, .55f, .97f, .554f);
-            rule.gameObject.AddComponent<Image>().color = UiThemeKit.Alpha(s.frame, .6f);
-
-            body = UiThemeKit.Text(root, "Body", thai);
-            UiThemeKit.Place((RectTransform)body.transform, .54f, .16f, .97f, .53f);
-            Style(body, 64, Color.white, TextAlignmentOptions.TopLeft);
-            body.lineSpacing = 20;
-            body.enableAutoSizing = true; body.fontSizeMin = 40; body.fontSizeMax = 64;
-            body.overflowMode = TextOverflowModes.Overflow;
-
-            // bottom: page dots, number, the 6 s progress bar
-            dots = new Image[s.pages.Length];
-            for (int i = 0; i < dots.Length; i++)
-            {
-                var d = UiThemeKit.Child(root, "Dot " + (i + 1));
-                float x = .54f + i * .022f;
-                UiThemeKit.Place(d, x, .085f, x + .012f, .13f);
-                dots[i] = UiThemeKit.Skin(d.gameObject.AddComponent<Image>(), s.shape, Color.white, 10);
-            }
-            pageLabel = UiThemeKit.Text(root, "Page", headFont);
-            UiThemeKit.Place((RectTransform)pageLabel.transform, .64f, .07f, .78f, .145f);
-            Style(pageLabel, 40, s.muted, TextAlignmentOptions.MidlineLeft);
-
-            var track = UiThemeKit.Child(root, "Progress Track");
-            UiThemeKit.Place(track, .035f, .035f, .965f, .05f);
-            track.gameObject.AddComponent<Image>().color = UiThemeKit.Alpha(s.muted, .25f);
-            var bar = UiThemeKit.Child(track, "Progress");
-            UiThemeKit.Stretch(bar, 0);
-            progress = bar.gameObject.AddComponent<Image>();
-            progress.sprite = UiThemeKit.SpriteFor(UiThemeKit.Shape.Rounded, 0);
-            progress.type = Image.Type.Filled; progress.fillMethod = Image.FillMethod.Horizontal;
-            progress.color = s.accent;
+            pageLayer = UiThemeKit.Child(panel, "Pages");
+            UiThemeKit.Stretch(pageLayer, 0f);
+            BuildProgress(panel);
         }
 
-        // The theme colour that stands out most from the slide ground: Memory Farm's barn red and Volley's palm green
-        // both vanish on their own grounds, so those fall back to the light theme colour.
-        static Color Highlight(TutorialShowcase s)
+        // Back to front: the ropes, the shadow, the wood with its dark rim, the cream board and the title pill.
+        private void BuildSign(float unit)
         {
-            float ground = UiThemeKit.Luminance(s.ground);
-            float Contrast(Color c) { float l = UiThemeKit.Luminance(c); return (Mathf.Max(l, ground) + .05f) / (Mathf.Min(l, ground) + .05f); }
-            return Contrast(s.accent) >= 3 ? s.accent : Contrast(s.muted) >= 3 ? s.muted : Color.white;
+            float ropeHalf = RopeWidth * unit / hanging.rect.width / 2f;
+            foreach (float x in new[] { PanelLeft + .12f, PanelRight - .12f })
+            {
+                // Longer than the gap above the sign, so its top stays out of sight while the sign dips.
+                var rope = UiThemeKit.Child(hanging, "Rope " + x);
+                UiThemeKit.Place(rope, x - ropeHalf, PanelTop - .02f, x + ropeHalf, 1.06f);
+                UiThemeKit.Paint(rope, MemoryFarmTheme.WoodDark);
+                var strand = UiThemeKit.Child(rope, "Strand");
+                UiThemeKit.Stretch(strand, 0f);
+                strand.offsetMin = new Vector2(RimWidth * unit, 0f);
+                strand.offsetMax = new Vector2(-RimWidth * unit, 0f);
+                UiThemeKit.Paint(strand, MemoryFarmTheme.StrawDeep);
+            }
+
+            var shadow = UiThemeKit.Child(hanging, "Shadow");
+            UiThemeKit.Place(shadow, PanelLeft, PanelBottom, PanelRight, PanelTop);
+            shadow.anchoredPosition = new Vector2(0f, -ShadowDrop * unit);
+            UiThemeKit.Skin(shadow.gameObject.AddComponent<Image>(), UiThemeKit.Shape.Rounded, Shadow, SignRadius * unit);
+
+            var wood = UiThemeKit.MakePlate(hanging, "Sign", MemoryFarmTheme.WoodDark, MemoryFarmTheme.Wood, SignRadius * unit, RimWidth * unit);
+            panel = wood.rect;
+            UiThemeKit.Place(panel, PanelLeft, PanelBottom, PanelRight, PanelTop);
+            var board = UiThemeKit.MakePlate(panel, "Board", MemoryFarmTheme.WoodDark, Ground, (SignRadius - WoodWidth) * unit, RimWidth * .7f * unit);
+            UiThemeKit.Stretch(board.rect, (RimWidth + WoodWidth) * unit);
+
+            var pill = GameUiArt.Sliced(panel, "Title pill", "DarkPill", PillSlice, hanging.rect.height, .27f, .9f, .73f, 1.08f).rectTransform;
+            GameUiArt.Picture(pill, "Scarecrow", "Scarecrow", -.09f, -.12f, .17f, 1.15f, true);
         }
 
-        static void Style(TMP_Text t, float size, Color color, TextAlignmentOptions align)
+        // One bar per page, filling in turn: which page this is, how many there are and how long it stays, in one piece.
+        private void BuildProgress(RectTransform parent)
         {
-            t.fontSize = size; t.color = color; t.alignment = align;
-            t.textWrappingMode = TextWrappingModes.Normal; t.overflowMode = TextOverflowModes.Ellipsis;
+            const float left = TextLeft, right = .2f, gap = .006f;
+            float height = parent.rect.height;
+            int count = TutorialShowcase.PageCount;
+            float width = (right - left - gap * (count - 1)) / count;
+            progress = new Image[count];
+            for (int i = 0; i < count; i++)
+            {
+                float x = left + i * (width + gap);
+                var track = GameUiArt.Sliced(parent, "Page bar " + (i + 1), "TimerFill", TrackSlice, height, x, .09f, x + width, .108f);
+                track.color = UiThemeKit.Alpha(MemoryFarmTheme.Ink, .15f);
+                var fill = UiThemeKit.Child(track.rectTransform, "Fill");
+                UiThemeKit.Stretch(fill, 0f);
+                progress[i] = fill.gameObject.AddComponent<Image>();
+                progress[i].sprite = GameUiArt.SlicedSprite("TimerFill", TrackSlice);
+                progress[i].type = Image.Type.Filled;
+                progress[i].fillMethod = Image.FillMethod.Horizontal;
+                progress[i].color = MemoryFarmTheme.BarnRed;
+                progress[i].raycastTarget = false;
+            }
         }
 
-        // A RawImage that covers a frame of this aspect, centred, cropping what does not fit.
-        public static void Cover(RawImage image, Texture tex, float frameAspect)
+        private PageView BuildPage(TutorialPage page)
         {
-            float texAspect = tex.width / (float)Mathf.Max(1, tex.height);
-            image.uvRect = texAspect > frameAspect
-                ? new Rect((1 - frameAspect / texAspect) / 2, 0, frameAspect / texAspect, 1)
-                : new Rect(0, (1 - texAspect / frameAspect) / 2, 1, texAspect / frameAspect);
+            var holder = new GameObject("Page " + page.Demo, typeof(RectTransform)) { layer = gameObject.layer };
+            holder.transform.SetParent(pageLayer, false);
+            var rect = (RectTransform)holder.transform;
+            UiThemeKit.Stretch(rect, 0f);
+            var pageGroup = holder.AddComponent<CanvasGroup>();
+
+            var demoArea = UiThemeKit.Child(rect, "Demo");
+            UiThemeKit.Place(demoArea, DemoLeft, .03f, DemoRight, DemoTop);
+            var demo = new TutorialDemo(page.Demo, demoArea);
+
+            // On the sign's pill, past the scarecrow. The box is taller than the line: Thai has a tall line box.
+            WriteLine(rect, "Title", page.Title, .35f, .86f, .71f, 1.12f, .1f, MemoryFarmTheme.Black, Color.white, TextAlignmentOptions.Center, false);
+            // One text for both lines, so the smaller one follows the first however many rows that takes.
+            string note = UiThemeKit.Paint(page.Note, MemoryFarmTheme.InkSoft);
+            WriteLine(rect, "Body", $"{page.Line}\n<size=35%> </size>\n<size=72%>{note}</size>", TextLeft, .14f, TextRight, .88f, .1f, MemoryFarmTheme.Bold, MemoryFarmTheme.Ink, TextAlignmentOptions.Left, true);
+            return new PageView(rect, pageGroup, demo);
+        }
+
+        // size is a fraction of the sign's height; words that do not fit shrink.
+        private void WriteLine(RectTransform parent, string name, string words, float left, float bottom, float right, float top, float size,
+            TMP_FontAsset font, Color color, TextAlignmentOptions alignment, bool wrap)
+        {
+            var text = UiThemeKit.Text(parent, name, font);
+            UiThemeKit.PlaceText(text, parent, left, bottom, right, top, size * pageLayer.rect.height);
+            text.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            text.alignment = alignment;
+            text.color = color;
+            text.text = words;
         }
     }
 }
