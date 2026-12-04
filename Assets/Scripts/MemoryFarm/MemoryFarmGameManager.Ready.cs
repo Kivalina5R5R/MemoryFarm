@@ -10,7 +10,7 @@ namespace Deepspace
     //     With Wait For Arena Start off, the old way: the wall plays its menu video to the end, then once someone is on
     //     the floor the screens
     //     fade to the player pads. Players are counted at that moment, and anyone who connects while the pads are up gets
-    //     a pad too, with the row re-centred. Once the game has gone into the stage nobody new joins until the next game, but
+    //     a pad too, with the row re-centred. Once gameplay runs, newcomers join mid-game (MemoryFarmGameManager.MidGameJoin), and
     //     a player who has picked a pad can leave and come back as many times as they like, as the same player.
     //   * Signal lost: a participant with no position for dropoutGraceSeconds pauses the game (farmers stop walking, the
     //     answer timer stops). When every participant is back, 3-2-1 and play resumes where it stopped. If someone is
@@ -182,17 +182,23 @@ namespace Deepspace
             if (count <= players.Count) return;
 
             int firstNew = players.Count;
-            playerCount = count;
             for (int i = firstNew; i < count; i++)
             {
-                var player = new PlayerState(i, FindDirectRectIn(characterPanel, $"Player {i + 1}") ?? CreatePlayerAnchor(i));
-                player.Reset(PlayerStartLocal(i));
-                players.Add(player);
+                AddPlayer(i);
                 participant[i] = true;
             }
             pads.SetCount(count);
             UpdateScorePanels(false);
             Debug.Log($"[MemoryFarm] {count} players now (joined on the player pads)", this);
+        }
+
+        PlayerState AddPlayer(int index)
+        {
+            var player = new PlayerState(index, FindDirectRectIn(characterPanel, $"Player {index + 1}") ?? CreatePlayerAnchor(index));
+            player.Reset(PlayerStartLocal(index));
+            players.Add(player);
+            playerCount = players.Count;
+            return player;
         }
 
         void BeginAfterReady(int count)
@@ -205,7 +211,7 @@ namespace Deepspace
             // (shared PlayerPadSelect); when the pads and their particles are done the countdown runs and then the first parade.
             StartPlayerPads(count, () =>
             {
-                floorPlayers?.LockRoster();   // into the stage: nobody new joins until the next game
+                floorPlayers?.LockRoster(players.Count);   // into the stage: nobody new joins until the countdown
                 // Anyone who walked off before the stage starts plays on their return; the others need not wait for them.
                 for (int i = 0; i < players.Count && i < participant.Length; i++)
                     if (!PlayerPresent(i)) { participant[i] = false; droppedOut[i] = true; }
@@ -215,6 +221,7 @@ namespace Deepspace
                 EnterBarn(() =>
                 {
                     StartCountdown();
+                    floorPlayers?.OpenMidGameJoins();
                     // No pads (no UWB): the usual 3-2-1.
                     if (padsShown) stateTimer = Mathf.Max(stateTimer, afterPadsCountdownSeconds);
                 });

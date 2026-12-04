@@ -305,6 +305,7 @@ namespace Deepspace
             }
 
             UpdateLateJoiners();
+            UpdateMidGameJoins();
             float dt = Time.deltaTime;
             UpdatePlayers(dt);
             // Signal lost: freeze the round (farmers, timers) until the players are back - MemoryFarmGameManager.Ready.
@@ -500,6 +501,7 @@ namespace Deepspace
         {
             if (playerSpawner == null) playerSpawner = FindFirstObjectByType<UWBPlayerSpawner>(FindObjectsInactive.Include);
             floorPlayers = new FloorPlayerInput(playerSpawner, FindFirstObjectByType<UWBManager>(FindObjectsInactive.Include));
+            if (playerSpawner != null) playerSpawner.SlotTakenOver += ClearLeavingPlayer;
         }
 
         // keepWallMenu: START from the launcher (or P) leaves the wall's start page up while the pads come out on the floor.
@@ -529,8 +531,9 @@ namespace Deepspace
         void BeginPlaySession()
         {
             replayLead.Reset();
-            replayLastZone = new int[players.Count];
-            replaySwitchTimeLeft = new float[players.Count];
+            // Room for everyone who may still join mid-game.
+            replayLastZone = new int[FloorPlayerInput.MaxSlots];
+            replaySwitchTimeLeft = new float[FloorPlayerInput.MaxSlots];
             ReplayLog.BeginSession(ReplayGame, players.Count, ReplayLog.Data().Add("sets", (int)setCount).Add("questionsPerSet", sectionsPerSet)
                 .Add("farmersPerSet", farmersPerSet ?? new int[0]).Add("answerSeconds", answerSeconds));
         }
@@ -1134,6 +1137,7 @@ namespace Deepspace
 
         void ShowResult()
         {
+            floorPlayers?.CloseMidGameJoins();
             sceneJuice?.Clear();
             HideOptionCUi();
             state = GameState.Result;
@@ -1365,11 +1369,6 @@ namespace Deepspace
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(InputArea, mouse.position.ReadValue(), editorCamera, out localPoint);
                 floorPlayers.MoveInSimulation(zoneIndex, InputArea.TransformPoint(localPoint));
                 return true;
-            }
-            if (UsesEditorMouse)
-            {
-                localPoint = default;
-                return false;
             }
 
             localPoint = default;

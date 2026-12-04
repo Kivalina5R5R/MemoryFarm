@@ -123,13 +123,31 @@ namespace Deepspace
             if (spawner != null) spawner.UnlockRoster();
         }
 
-        // The game has gone into the stage: nobody new joins until ResetOrder. Those already in keep their slots, and come
-        // back to them whenever their tag does.
-        public void LockRoster()
+        // The game has gone into the stage with this many players. They keep their slots, and come back to them whenever
+        // their tag does. Anyone who connected too late for the pads is left out, and joins once gameplay runs.
+        public void LockRoster(int playing)
         {
             AddNewcomers();
+            if (playerIdBySlot.Count > playing) playerIdBySlot.RemoveRange(playing, playerIdBySlot.Count - playing);
             locked = true;
             if (spawner != null) spawner.LockRoster(playerIdBySlot);
+        }
+
+        // Gameplay runs: newcomers take the slots after the last one (the spawner decides who may join).
+        public void OpenMidGameJoins()
+        {
+            if (locked && spawner != null) spawner.OpenMidGameJoins();
+        }
+
+        public void CloseMidGameJoins()
+        {
+            if (spawner != null) spawner.CloseMidGameJoins();
+        }
+
+        // The slot this player holds, or -1.
+        public int SlotOf(UWBPlayerController player)
+        {
+            return player != null ? playerIdBySlot.IndexOf(player.PlayerId) : -1;
         }
 
         // Paints the player's floor marker, so the marker matches the colour the game shows for that slot.
@@ -152,13 +170,14 @@ namespace Deepspace
 
         private void AddNewcomers()
         {
-            if (locked || spawner == null) return;
+            if (spawner == null) return;
 
             IReadOnlyList<UWBPlayerController> spawned = spawner.SpawnedPlayers;
             for (int i = 0; i < spawned.Count && playerIdBySlot.Count < MaxSlots; i++)
             {
                 UWBPlayerController player = spawned[i];
-                if (player != null && IsOnline(player) && !playerIdBySlot.Contains(player.PlayerId))
+                bool mayJoin = locked ? spawner.IsInRound(player) : IsOnline(player);
+                if (player != null && mayJoin && !playerIdBySlot.Contains(player.PlayerId))
                 {
                     playerIdBySlot.Add(player.PlayerId);
                 }

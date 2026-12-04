@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Fortal.Arena;
 using Fortal.UWB;
@@ -15,8 +16,9 @@ namespace Fortal.Players
     //   once the round is locked (LockRoster) its slots stay, and each slot follows the list:
     //     a customer moved to a spare hat keeps their player, slot and score under the new tag,
     //     a name taken off empties the slot at once (handled like a lost signal),
-    //     a newly listed tag fills an emptied slot when it reaches the floor, or waits for the next
-    //     round when every slot is held.
+    //     a newly listed tag joins the round as soon as gameplay runs (OpenMidGameJoins), as the next
+    //     player number; with every number used it takes over an emptied slot from a score of 0
+    //     (SlotTakenOver), or waits for the next round when every slot is held.
     // Console lines start with [UWBPlayerSpawner].
     public sealed class UWBPlayerSpawner : MonoBehaviour
     {
@@ -70,10 +72,21 @@ namespace Fortal.Players
         private readonly Dictionary<UWBPlayerController, string> customerKeys = new Dictionary<UWBPlayerController, string>();
         // Once the round is locked, only these players may come online; null while anyone may join.
         private HashSet<int> roster;
+        // True while gameplay runs: from the first countdown until the results.
+        private bool midGameJoinsOpen;
         private UWBManager uwbManager;
         private bool standaloneSimulationMode;
 
+        // Raised when a new customer takes over the slot of one who left, before the slot changes hands.
+        public event Action<UWBPlayerController> SlotTakenOver;
+
         public IReadOnlyList<UWBPlayerController> SpawnedPlayers => spawnedPlayers;
+
+        public int MaxPlayers => Mathf.Clamp(playerCount, 1, MaximumPlayers);
+
+        // Simulation's "+ Add Player" button: before the round locks, and again while gameplay runs.
+        public bool CanAddSimulatedPlayer => standaloneSimulationMode && playerPrefab != null &&
+            (roster == null ? spawnedPlayers.Count < MaxPlayers : midGameJoinsOpen && roster.Count < MaxPlayers);
 
         // True when UWBManager is set to Simulation; players are then placed and dragged by hand.
         public bool IsStandaloneSimulationMode => standaloneSimulationMode;
@@ -140,9 +153,48 @@ namespace Fortal.Players
             return false;
         }
 
-        private bool IsInRound(UWBPlayerController player)
+        // True for the players of the locked round, newcomers included.
+        public bool IsInRound(UWBPlayerController player)
         {
-            return roster != null && roster.Contains(player.PlayerId);
+            return player != null && roster != null && roster.Contains(player.PlayerId);
+        }
+
+        // Gameplay has really started: listed tags may now join the locked round.
+        public void OpenMidGameJoins()
+        {
+            if (roster == null) return;
+            midGameJoinsOpen = true;
+            refusedTags.Clear();
+            waitingTags.Clear();
+        }
+
+        // The results are up: anyone new waits for the next round.
+        public void CloseMidGameJoins()
+        {
+            midGameJoinsOpen = false;
+        }
+
+        // Before the lock the new player goes through the player pads like everyone else; during gameplay
+        // they join at once. A simulated player left out of the round goes in before another is made.
+        public void AddSimulatedPlayer()
+        {
+            if (!CanAddSimulatedPlayer) return;
+
+            UWBPlayerController player = roster != null ? spawnedPlayers.Find(p => p != null && !IsInRound(p)) : null;
+            if (player == null)
+            {
+                int index = spawnedPlayers.Count;
+                player = SpawnPlayer(index + 1, StartPosition(index), PlayerParent);
+                spawnedPlayers.Add(player);
+            }
+
+            if (roster != null) JoinRound(player);
+        }
+
+        private void JoinRound(UWBPlayerController player)
+        {
+            roster.Add(player.PlayerId);
+            Debug.Log($"[UWBPlayerSpawner] {player.name} joins the round mid-game", this);
         }
 
         // The launcher sends the whole list again on every change. Each player with a tag is matched
@@ -161,6 +213,12 @@ namespace Fortal.Players
                 if (player == null || player.TagId == UWBPlayerController.NoTag) continue;
                 if (IsLauncherPlayer(player.TagId))
                 {
+                    if (midGameJoinsOpen && IsInRound(player) && HasNewCustomer(player))
+                    {
+                        Debug.Log($"[UWBPlayerSpawner] Tag {player.TagId} was handed to a new customer, who starts from 0", this);
+                        SlotTakenOver?.Invoke(player);
+                    }
+
                     customerKeys[player] = CustomerKey(player.TagId);
                     continue;
                 }
@@ -180,6 +238,21 @@ namespace Fortal.Players
 
                 ReleaseTag(player);
             }
+        }
+
+        // The same tag now carries another Fortal ID, and the earlier customer is off the list altogether (two
+        // customers who only swapped hats are both still on it). A guest without a Fortal ID is known by name
+        // only, so a changed name may be a corrected spelling and the score stays.
+        private bool HasNewCustomer(UWBPlayerController player)
+        {
+            if (!customerKeys.TryGetValue(player, out string before)) return false;
+
+            string now = CustomerKey(player.TagId);
+            if (before == now || !before.StartsWith("id:") || !now.StartsWith("id:")) return false;
+
+            foreach (FortalArenaPlayers.Player customer in FortalArenaPlayers.Players)
+                if (CustomerKey(customer.tag) == before) return false;
+            return true;
         }
 
         // A player whose customer is still listed under a tag nobody holds yet.
@@ -232,6 +305,7 @@ namespace Fortal.Players
             }
 
             if (empty == null) return false;
+            SlotTakenOver?.Invoke(empty);
             MoveToTag(empty, tagId, "it fills an empty slot");
             return true;
         }
@@ -265,9 +339,9 @@ namespace Fortal.Players
             }
         }
 
-        // A tag was heard. In a locked round a listed tag first fills a slot whose name was taken off;
-        // otherwise it goes to the first player still without a tag (in a locked round that player
-        // waits for the next one). With none left it is turned away.
+        // A tag was heard. It goes to the first player still without a tag; in a locked round that player
+        // joins while gameplay runs (RefreshPlayerPresence). With none left, a listed tag takes over a slot
+        // whose name was taken off, or is turned away.
         private void OnTagDetected(int tagId)
         {
             if (tagId < 0 || refusedTags.Contains(tagId) || IsTagHeld(tagId)) return;
@@ -279,8 +353,6 @@ namespace Fortal.Players
                 return;
             }
 
-            if (roster != null && FollowsLauncher && TryFillEmptySlot(tagId)) return;
-
             UWBPlayerController waiting = null;
             foreach (UWBPlayerController player in spawnedPlayers)
             {
@@ -291,6 +363,8 @@ namespace Fortal.Players
             {
                 if (roster != null && FollowsLauncher)
                 {
+                    if (midGameJoinsOpen && TryFillEmptySlot(tagId)) return;
+
                     // A slot may still empty in this round, so the tag is not refused for good.
                     if (waitingTags.Add(tagId))
                         Debug.Log($"[UWBPlayerSpawner] Tag {tagId} waits for the next round: every slot in this one is held", this);
@@ -305,9 +379,9 @@ namespace Fortal.Players
             waiting.SetTagId(tagId);
             uwbManager.RegisterTag(tagId);
             customerKeys[waiting] = CustomerKey(tagId);
-            Debug.Log(IsInRound(waiting) || roster == null
+            Debug.Log(roster == null || midGameJoinsOpen
                 ? $"[UWBPlayerSpawner] Tag {tagId} joins as Player {waiting.PlayerId}"
-                : $"[UWBPlayerSpawner] Tag {tagId} joins as Player {waiting.PlayerId} and waits for the next round", this);
+                : $"[UWBPlayerSpawner] Tag {tagId} joins as Player {waiting.PlayerId} and waits until gameplay runs", this);
         }
 
         [ContextMenu("Spawn Players")]
@@ -327,24 +401,27 @@ namespace Fortal.Players
 
             ClearSpawnedPlayers();
             roster = null;
-            Transform targetParent = playerParent != null ? playerParent : transform;
+            midGameJoinsOpen = false;
             int count = Mathf.Clamp(standaloneSimulationMode ? simulationPlayerCount : playerCount, 1, MaximumPlayers);
             for (int i = 0; i < count; i++)
             {
-                spawnedPlayers.Add(SpawnPlayer(i + 1, StartPosition(i), targetParent));
+                spawnedPlayers.Add(SpawnPlayer(i + 1, StartPosition(i), PlayerParent));
             }
         }
+
+        private Transform PlayerParent => playerParent != null ? playerParent : transform;
 
         private Vector2 StartPosition(int index)
         {
             return startPositions != null && index < startPositions.Length ? startPositions[index] : Vector2.zero;
         }
 
-        // Closes the round to newcomers: from now on only these players show when their tag is online
-        // and listed (they may still drop out and come back). Others stay hidden until UnlockRoster.
+        // Fixes who starts the round: from now on only these players show when their tag is online and
+        // listed (they may still drop out and come back). Others stay hidden until OpenMidGameJoins.
         public void LockRoster(IEnumerable<int> playerIds)
         {
             roster = new HashSet<int>(playerIds);
+            midGameJoinsOpen = false;
             waitingTags.Clear();
             Debug.Log($"[UWBPlayerSpawner] Players locked in: {string.Join(", ", roster)}", this);
         }
@@ -353,8 +430,38 @@ namespace Fortal.Players
         public void UnlockRoster()
         {
             roster = null;
+            midGameJoinsOpen = false;
             waitingTags.Clear();
             refusedTags.Clear();
+            ReleaseUnlistedTags();
+            RemoveAddedSimulatedPlayers();
+        }
+
+        // A slot emptied during the round no longer keeps its old tag, so the next group can use the player.
+        private void ReleaseUnlistedTags()
+        {
+            foreach (UWBPlayerController player in spawnedPlayers)
+            {
+                if (player == null || player.TagId == UWBPlayerController.NoTag || IsLauncherPlayer(player.TagId)) continue;
+                ReleaseTag(player);
+            }
+        }
+
+        // Simulation starts every round with Simulation Player Count players again.
+        private void RemoveAddedSimulatedPlayers()
+        {
+            if (!standaloneSimulationMode) return;
+
+            for (int i = spawnedPlayers.Count - 1; i >= simulationPlayerCount; i--)
+            {
+                if (spawnedPlayers[i] != null)
+                {
+                    spawnedPlayers[i].gameObject.SetActive(false);
+                    Destroy(spawnedPlayers[i].gameObject);
+                }
+
+                spawnedPlayers.RemoveAt(i);
+            }
         }
 
         public bool TryGetPlayer(int playerId, out UWBPlayerController player)
@@ -428,6 +535,12 @@ namespace Fortal.Players
                 bool allowed = roster == null || roster.Contains(player.PlayerId);
                 bool listed = !FollowsLauncher || (player.TagId != UWBPlayerController.NoTag && IsLauncherPlayer(player.TagId));
                 bool online = !hideOffline || uwbManager.IsTagOnline(player.TagId);
+                if (!allowed && midGameJoinsOpen && player.TagId != UWBPlayerController.NoTag && listed && online)
+                {
+                    JoinRound(player);
+                    allowed = true;
+                }
+
                 bool show = allowed && listed && online;
                 if (player.gameObject.activeSelf != show)
                 {

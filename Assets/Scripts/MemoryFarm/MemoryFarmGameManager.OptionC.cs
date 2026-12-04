@@ -312,7 +312,7 @@ namespace Deepspace
         Vector2 ToMeters(Vector2 local) { var r = FloorRect; return new Vector2(Mathf.InverseLerp(r.xMin, r.xMax, local.x) * FloorMeters.x, Mathf.InverseLerp(r.yMin, r.yMax, local.y) * FloorMeters.y); }
         Vector2 ToLocal(Vector2 m) { var r = FloorRect; return new Vector2(Mathf.Lerp(r.xMin, r.xMax, m.x / FloorMeters.x), Mathf.Lerp(r.yMin, r.yMax, m.y / FloorMeters.y)); }
 
-        bool InMinigame(PlayerState p) => p.Cursor != null && p.Cursor.gameObject.activeSelf && (p.Index >= participant.Length || participant[p.Index]);
+        bool InMinigame(PlayerState p) => !sitsOutMinigame[p.Index] && p.Cursor != null && p.Cursor.gameObject.activeSelf && (p.Index >= participant.Length || participant[p.Index]);
 
         // After set `finishedSet` (1-based) ends: true = a minigame took the set break's place.
         bool StartMinigameAfterSet(int finishedSet)
@@ -330,6 +330,7 @@ namespace Deepspace
             state = GameState.Minigame;
             miniKind = kind; miniTime = 0; miniOver = false; miniWasPlaying = false; miniSpawn = 0; miniCountHeard = -1; miniTickHeard = -1;
             System.Array.Clear(miniScore, 0, miniScore.Length);
+            System.Array.Clear(sitsOutMinigame, 0, sitsOutMinigame.Length);
             for (int i = 0; i < miniPunch.Length; i++) miniPunch[i] = 9;
             ClearParadeViews();
             HideQuestion();
