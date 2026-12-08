@@ -55,7 +55,7 @@ namespace Deepspace
 
         void ResetOptionC()
         {
-            ruleShownSet = 0; countedSet = 0; questionInParade = 0; firstQuestionKind = -1; missingThisParade = rewatching = false; fullParade.Clear();
+            ruleShownSet = 0; countedSet = 0; questionInParade = 0; firstQuestionKind = -1; missingThisParade = rewatching = rewalkWaitsForVoice = false; fullParade.Clear();
             HideOptionCUi();
         }
 
@@ -82,6 +82,7 @@ namespace Deepspace
             SetSetAndSectionVisible(false);
             ShowRuleUi(true);
             if (sfx != null) sfx.Play(MemoryFarmSound.Rule);
+            VoiceOnRuleCard(currentSet);
             if (music != null) music.Duck(1f);
             ReplayLog.Event("rule_card", 0, 4, null, ReplayLog.Data().Add("set", currentSet).Add("rule", RuleLogName(currentSet)).Add("scores", ReplayScores()));
         }
@@ -145,16 +146,27 @@ namespace Deepspace
             missingNotice.Write(MemoryFarmText.WhoIsMissing);
             missingNotice.Open(missingNoticeSeconds);
             if (sfx != null) sfx.Play(MemoryFarmSound.WhoIsMissing);
+            VoiceOnMissingNotice();
         }
 
         // True while the notice is up; the farmers set off as it ends.
         bool MissingNoticeHolds(float dt)
         {
-            if (missingNotice == null || missingNotice.Finished) return false;
-            missingNotice.Step(dt);
-            if (missingNotice.Finished) StartRewalk();
+            if (missingNotice == null) return false;
+            if (!missingNotice.Finished)
+            {
+                missingNotice.Step(dt);
+                if (!missingNotice.Finished) return true;
+                rewalkWaitsForVoice = true;
+            }
+            if (!rewalkWaitsForVoice) return false;
+            // 2026-12-08: Thomas's "who's missing?" is heard to its end before the farmers set off again
+            if (VoiceBusy) return true;
+            rewalkWaitsForVoice = false;
+            StartRewalk();
             return true;
         }
+        bool rewalkWaitsForVoice;
 
         void StartRewalk()
         {
@@ -344,6 +356,7 @@ namespace Deepspace
             }
             ShowMiniUi(true);
             if (sfx != null) sfx.Play(MemoryFarmSound.Rule);
+            VoiceOnMinigame(kind == MiniKind.ChickenChase);
             ReplayLog.Event("minigame_start", 0, 0, null, ReplayLog.Data().Add("minigame", MiniLogName).Add("afterSet", currentSet - 1).Add("scores", ReplayScores()));
         }
 
@@ -448,7 +461,9 @@ namespace Deepspace
 
         void UpdateMinigame(float dt)
         {
-            miniTime += dt;
+            // 2026-12-08: the intro's 3-2-1 does not start while Thomas is still introducing the minigame
+            float countAt = miniIntroSeconds - countdownSeconds;
+            if (!(VoiceBusy && miniTime < countAt && miniTime + dt >= countAt)) miniTime += dt;
             for (int i = 0; i < miniPunch.Length; i++) miniPunch[i] += dt;
             bool playing = MiniPlaying;
             UpdateMiniCount(playing);
@@ -498,6 +513,7 @@ namespace Deepspace
         void TickMiniEnd()
         {
             int second = Mathf.CeilToInt(miniIntroSeconds + miniPlaySeconds - miniTime);
+            VoiceOnMinigameSecondsLeft(second);
             if (second > MiniTickSeconds || second == miniTickHeard) return;
             miniTickHeard = second;
             if (second >= 1 && sfx != null) sfx.Play(MemoryFarmSound.Tick, 0f, Mathf.Pow(2f, (MiniTickSeconds - second) * 2f / 12f));
@@ -535,6 +551,7 @@ namespace Deepspace
             bool tie = winners.Count > 1;
             sceneJuice?.Celebrate(best >= 0 && !tie ? PlayerColor(best) : MemoryFarmTheme.Straw);
             if (sfx != null) sfx.Play(MemoryFarmSound.TimeUp);
+            VoiceOnTimeUp();
             if (music != null) music.Duck(1.5f);
             UpdateScorePanels(false);
             timeOutBanner?.Open(miniTimeOutSeconds);
@@ -606,6 +623,7 @@ namespace Deepspace
         void CatchMiniThing(PlayerState p, MiniThing t)
         {
             int pts = t.gold ? miniGoldPoints : miniCatchPoints;
+            if (t.gold) VoiceOnGold();
             p.Score += pts; miniScore[p.Index] += pts; miniPunch[p.Index] = 0;
             var at = ToLocal(t.p);
             sceneJuice?.Burst(at, t.gold ? MemoryFarmTheme.Straw : PlayerColor(p.Index), t.gold ? 220 : 140, SpaceJuice.Pickup);

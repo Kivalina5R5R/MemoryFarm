@@ -274,6 +274,7 @@ namespace Deepspace
                     }
             music = MemoryFarmMusic.Play(gameObject);
             sfx = gameObject.AddComponent<MemoryFarmSfx>();
+            InstallVoice();   // Thomas (.Voice.cs)
             padHoldChime = new PadHoldChime(sfx, () => pads != null ? pads.HoldProgress : 0f);
             ResolveSceneReferences();
             farmVfx = GetComponent<MemoryFarmVfx>() ?? gameObject.AddComponent<MemoryFarmVfx>();
@@ -301,6 +302,7 @@ namespace Deepspace
             if (!gameStarted)
             {
                 UpdateAutoStart(Time.unscaledDeltaTime);
+                VoiceMenuTick();
                 return;
             }
 
@@ -318,9 +320,14 @@ namespace Deepspace
             switch (state)
             {
                 case GameState.Countdown:
+                    // 2026-12-08: the 3-2-1 does not start while Thomas is still speaking (countdownSecondHeard is -1 until it starts)
+                    if (countdownSecondHeard == -1 && VoiceBusy) break;
                     UpdateCountdown(dt);
                     break;
                 case GameState.Watch:
+                    // 2026-12-08: no farmer walks while Thomas speaks - the players are memorising. (The "who is missing"
+                    // notice runs on and waits for him itself: MissingNoticeHolds.)
+                    if (VoiceBusy && !rewalkWaitsForVoice && (missingNotice == null || missingNotice.Finished)) break;
                     UpdateWatch(dt);
                     break;
                 case GameState.Question:
@@ -344,6 +351,7 @@ namespace Deepspace
                 case GameState.Result:
                     UpdateResultMotion(dt);
                     stateTimer -= dt;
+                    VoiceResultTick(dt);
                     if (stateTimer <= 0f) { ShowMenu(); return; }
                     break;
             }
@@ -519,6 +527,7 @@ namespace Deepspace
             currentSection = 1;
             question = null;
             ResetOptionC();
+            VoiceOnNewGame();
             if (stagePausePanel != null) stagePausePanel.gameObject.SetActive(false);
             if (resultPanel != null) resultPanel.gameObject.SetActive(false);
             if (gameplayResultPanel != null) gameplayResultPanel.gameObject.SetActive(false);
@@ -550,6 +559,7 @@ namespace Deepspace
             sceneJuice?.Clear();
             if (farmVfx != null) farmVfx.Clear();
             if (sfx != null) sfx.StopAll();
+            VoiceOnMenu();
             if (gameStarted) ReplayLog.EndSession("aborted");
             gameStarted = false;
             signalPaused = false; HideReadyPanels();
@@ -640,6 +650,7 @@ namespace Deepspace
             ClearParadeViews();
             MakeQuestion();
             if (sfx != null) sfx.Play(MemoryFarmSound.Question);
+            VoiceOnQuestion();
             foreach (var player in players) player.AnswerIndex = -1;
             SetStagePauseVisible(false);
             SetSetAndSectionVisible(false);
@@ -1015,7 +1026,7 @@ namespace Deepspace
             // บาส 2026-10-06 (balance note A1): never seen during the whole question = a device problem, not the player's
             // fault -> sits this one out: no points, streak NOT reset (HeldZone stays -1 only if no zone was ever seen).
             foreach (var player in players) player.Absent = player.HeldZone < 0;
-            int replayCorrect = 0, replaySolo = -1;
+            int replayCorrect = 0, replaySolo = -1, answering = 0;
             bool anyWrong = false, anyStreak = false;
             for (int pi = 0; pi < players.Count; pi++)
             {
@@ -1028,6 +1039,7 @@ namespace Deepspace
                 // บาส 2026-11-02 bug hunt: a dropped player is out of the quiz too (minigames already skip them), until
                 // UpdateDropouts re-admits them - no points, streak kept, same as absent.
                 if (pi < droppedOut.Length && droppedOut[pi]) continue;
+                answering++;
                 if (player.AnswerIndex == question.AnswerIndex)
                 {
                     AwardCorrect(player);
@@ -1052,6 +1064,7 @@ namespace Deepspace
             }
             UpdateScorePanels(false);
             PlayGradingSound(replayCorrect > 0, anyWrong, anyStreak);
+            VoiceOnGrading(answering, replayCorrect, anyWrong);
             LogReplayGrading(replayCorrect, replaySolo);
         }
 
@@ -1073,6 +1086,8 @@ namespace Deepspace
                 sceneJuice?.Burst(sceneJuice.Local(player.Cursor), new Color(1f,.8f,.2f), player.Streak == 5 ? 300 : 210, SpaceJuice.Transition);
             if(player.Cursor!=null)sceneJuice?.Impact(sceneJuice.Local(player.Cursor),new Color(.3f,1f,.5f));
             bool fast = fastAnswerBonus > 0 && player.AnswerSince <= fastAnswerSeconds;   // A (บาส 2026-11-02)
+            if (fast) voiceFastNow = true;
+            if (player.Streak == 3) voiceStreakNow = true;
             int gained=(scorePerCorrect + Mathf.Min(maxStreakBonus, Mathf.Max(0, player.Streak - 1) * 2) + (fast ? fastAnswerBonus : 0))*ScoreMultiplier; // final set x2
             player.Score += gained;
             if(player.Cursor!=null)sceneJuice?.Reward(sceneJuice.Local(player.Cursor),"+"+gained+(ScoreMultiplier>1?" ×"+ScoreMultiplier:"")+(player.Streak>1?"  "+MemoryFarmText.Streak+" "+player.Streak:"")+(fast?"  "+MemoryFarmText.Fast:""),new Color(1f,.87f,.35f));
@@ -1175,6 +1190,7 @@ namespace Deepspace
                 sfx.Play(MemoryFarmSound.ScoreCount, CountDelay);
             }
             if (music != null) music.Duck(3f);
+            VoiceOnResult();
         }
 
         string ResultWinnerLine(PlayerState winner)

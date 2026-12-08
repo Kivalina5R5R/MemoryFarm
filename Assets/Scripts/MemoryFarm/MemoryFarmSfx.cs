@@ -144,6 +144,14 @@ namespace Deepspace
             else source.Play();
         }
 
+        // How long a cue's file is, in seconds (0 when it has none): a spoken line that follows it waits this long.
+        public float Length(MemoryFarmSound sound)
+        {
+            if (!Cues.TryGetValue(sound, out var cue)) return 0f;
+            var clip = Clip(sound, cue);
+            return clip != null ? clip.length : 0f;
+        }
+
         // Silences every effect, also the ones waiting to start (back at the menu).
         public void StopAll()
         {

@@ -211,6 +211,7 @@ namespace Deepspace
             // (shared PlayerPadSelect); when the pads and their particles are done the countdown runs and then the first parade.
             StartPlayerPads(count, () =>
             {
+                if (padsShown) VoiceOnPadsDone();
                 floorPlayers?.LockRoster(players.Count);   // into the stage: nobody new joins until the countdown
                 // Anyone who walked off before the stage starts plays on their return; the others need not wait for them.
                 for (int i = 0; i < players.Count && i < participant.Length; i++)
@@ -325,6 +326,7 @@ namespace Deepspace
         {
             if (!sceneArrived) return;
             sceneArrived = false;
+            VoiceOnPlace(currentSet);
             StartWatch();
         }
 
@@ -343,6 +345,7 @@ namespace Deepspace
         void WalkIntoBarn(System.Action arrived)
         {
             HideWallMenuAfterPads();
+            VoiceOnBarn();
             if (barnInterior == null) { arrived(); return; }
             if (sfx != null) { sfx.Play(MemoryFarmSound.BarnRoad); sfx.Play(MemoryFarmSound.Sparkle, BarnSparkleDelay); }
             barnInterior.PlayEntrance(arrived);
@@ -362,6 +365,7 @@ namespace Deepspace
             padsShown = false;                 // Begin calls back at once (false) when there is nothing to pick on
             pads.Begin(count, done, playerSelectInEditor && UsesEditorMouse);
             padsShown = pads.Active;
+            if (padsShown) VoiceOnPadsUp();
         }
 
         // Called every frame of a running session (not READY / Result). True = paused, skip the game update.
@@ -395,6 +399,7 @@ namespace Deepspace
                 if (!anyLost) return false;
                 signalPaused = true; pausedFor = 0f; resumeTimer = 0f;
                 if (sfx != null) sfx.Play(MemoryFarmSound.SignalLost);
+                VoiceOnSignalLost();
                 ReplayLog.Event("signal_lost", 2f, 0f, Missing(), ReplayLog.Data().Add("state", state.ToString()).Add("set", currentSet).Add("question", currentSection));
             }
 
@@ -413,6 +418,7 @@ namespace Deepspace
                 bool anyoneLeft = false;
                 for (int i = 0; i < participant.Length; i++) if (participant[i]) anyoneLeft = true;
                 if (!anyoneLeft) { ShowMenu(); return true; }
+                if (gone.Length > 0) VoiceOnGaveUp();
                 allBack = true;
                 for (int i = 0; i < participant.Length; i++) if (participant[i] && !readyPresent[i]) allBack = false;
             }
@@ -423,6 +429,7 @@ namespace Deepspace
                 signalPaused = false;
                 HideReadyPanels();
                 if (sfx != null) sfx.Play(MemoryFarmSound.SignalBack);
+                VoiceOnSignalBack();
                 ReplayLog.Event("signal_back", 0f, 2f, null, ReplayLog.Data().Add("pausedSeconds", pausedFor));
                 return false;
             }

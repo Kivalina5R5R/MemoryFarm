@@ -3264,6 +3264,11 @@ MonoBehaviour:
   dropoutGiveUpSeconds: 20
   afterPadsCountdownSeconds: 3
   playerSelectInEditor: 1
+  voiceLines: 1
+  voiceLevel: 1
+  voiceMenuEverySeconds: 40
+  voiceMenuFirstSeconds: 2
+  voiceGoodbyeSeconds: 5
   zoneDividerBandMeters: 0.3
 --- !u!114 &2130000004
 MonoBehaviour:
@@ -4535,51 +4540,51 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1270079439662495112, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1270079439662495112, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMin.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1270079439662495112, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 0
+      value: 1814.5
       objectReference: {fileID: 0}
     - target: {fileID: 1270079439662495112, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 0
+      value: -644
       objectReference: {fileID: 0}
     - target: {fileID: 1286967725209634824, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1286967725209634824, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMin.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1286967725209634824, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 0
+      value: 365
       objectReference: {fileID: 0}
     - target: {fileID: 1286967725209634824, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 0
+      value: -644
       objectReference: {fileID: 0}
     - target: {fileID: 2499139217612487209, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2499139217612487209, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMin.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2499139217612487209, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 0
+      value: 1089.75
       objectReference: {fileID: 0}
     - target: {fileID: 2499139217612487209, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 0
+      value: -644
       objectReference: {fileID: 0}
     - target: {fileID: 3071099747583220746, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_Pivot.x
@@ -4667,19 +4672,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8327062164278397097, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8327062164278397097, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchorMin.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8327062164278397097, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 0
+      value: 2539.25
       objectReference: {fileID: 0}
     - target: {fileID: 8327062164278397097, guid: ef20ab86140479349828df86662e3c15, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 0
+      value: -644
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
