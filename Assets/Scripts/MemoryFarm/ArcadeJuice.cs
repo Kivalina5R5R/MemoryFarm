@@ -158,7 +158,25 @@ namespace Deepspace
                 var c = p.tint; c.a *= 1 - Mathf.SmoothStep(.35f, 1, t); p.text.color = c;
             }
         }
-        void Update() { if (!ManualClock) Advance(Time.deltaTime); }
+        void Update()
+        {
+            FollowDisplays();
+            if (!ManualClock) Advance(Time.deltaTime);
+        }
+
+        // 2026-12-09: a build with a 1920x1080 startup monitor moves the floor and the wall to other displays a few
+        // frames after it opens (DisplayManager), so the reward canvases keep following their area's canvas.
+        void FollowDisplays()
+        {
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null || areas[i] == null) continue;
+                var area = areas[i].GetComponentInParent<Canvas>();
+                if (area == null || !roots[i].TryGetComponent(out Canvas canvas)) continue;
+                int display = area.rootCanvas.targetDisplay;
+                if (canvas.targetDisplay != display) canvas.targetDisplay = display;
+            }
+        }
         public void Clear() { impact?.Clear(); foreach (var effect in effects) if (effect != null) effect.Clear(); foreach (var p in popups) if (p != null) p.text.gameObject.SetActive(false); ClockDelta = 0; }
         void OnDisable() { Clear(); }
         void OnDestroy() { foreach (var root in roots) if (root != null) Destroy(root); }

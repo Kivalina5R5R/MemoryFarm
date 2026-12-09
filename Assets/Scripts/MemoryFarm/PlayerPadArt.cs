@@ -16,7 +16,7 @@ namespace Deepspace
         {
             // Under Resources, e.g. "MemoryFarm/PlayerSelect".
             public string Folder;
-            // Pad width as a floor fraction (most; shrinks for 5-6).
+            // Pad width as a floor fraction (most; shrinks for 5-8).
             public float Size = .175f;
             // Floor height of the pads' centres.
             public float CenterY = .5f;
@@ -44,19 +44,45 @@ namespace Deepspace
             style.AnimatePad = (pad, k, owned, progress) => Animate(pad, owned, progress);
         }
 
-        const int MostPads = 6;
+        // 2026-12-09 "แป้นเหยียบแบ่งเป็นแถวละ 4-4" (like FoodIsekaiZ's PlayerReadySelection): pads 1-4 fill the top row and
+        // 5-8 the row under it, each row centred across; up to four players keep one row at CenterY.
+        const int PadsPerRow = 4;
+        // Space between the rows (floor height fraction), from the upper card's bottom to the lower bar's top.
+        const float RowGap = .035f;
+        // The most floor height both rows (cards and bars) may take. 2026-12-09 "ปุ่มใหญ่ไป ให้พอดีกับสนาม": was .9, which
+        // ran the rows almost to the floor's edges; .72 leaves about a seventh of the floor clear above and below.
+        const float RowsHeight = .72f;
 
-        // Pad width (floor fraction): the size that fits a full row of six, whatever the player count.
-        static float PadSize(Look look) => Mathf.Min(look.Size, (.86f - Gap * (MostPads - 1)) / MostPads);
+        // Pad width (floor fraction): the size that fits a full row of four and, with two rows, both rows on the floor,
+        // so every player count keeps the same pads.
+        static float PadSize(Look look, float aspect)
+        {
+            float acrossFit = (.86f - Gap * (PadsPerRow - 1)) / PadsPerRow;
+            float tallFit = (RowsHeight - RowGap) / 2 / BarTop / aspect;
+            return Mathf.Min(look.Size, acrossFit, tallFit);
+        }
 
         // A card, square in floor pixels.
         static Rect PadRect(Look look, RectTransform floor, int k, int n)
         {
             float aspect = floor != null && floor.rect.height > 0 ? floor.rect.width / floor.rect.height : FloorDisplaySettings.Width / (float)FloorDisplaySettings.Height;
-            float size = PadSize(look);
+            float size = PadSize(look, aspect);
             float height = size * aspect;
-            float centerX = .5f - (n * size + (n - 1) * Gap) / 2 + k * (size + Gap) + size / 2;
-            return new Rect(centerX - size / 2, look.CenterY - height / 2, size, height);
+
+            int rowCount = (n + PadsPerRow - 1) / PadsPerRow;
+            int row = k / PadsPerRow;
+            int inRow = Mathf.Min(PadsPerRow, n - row * PadsPerRow);
+            float centerX = .5f + (k % PadsPerRow - (inRow - 1) * .5f) * (size + Gap);
+
+            float centerY = look.CenterY;
+            if (rowCount > 1)
+            {
+                // Each card's bar sits above it, so the card-and-bar blocks are centred, not the cards alone.
+                float pitch = height * BarTop + RowGap;
+                float barLift = height * (BarTop - 1f) / 2;
+                centerY = look.CenterY - barLift + ((rowCount - 1) * .5f - row) * pitch;
+            }
+            return new Rect(centerX - size / 2, centerY - height / 2, size, height);
         }
 
         static void DecoratePad(Look look, RectTransform pad)

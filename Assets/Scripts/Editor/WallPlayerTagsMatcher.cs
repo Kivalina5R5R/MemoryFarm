@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Fortal.Editor
 {
-    // 2026-12-01 "ปรับให้เป็นแบบ place1 ทุกอัน": Tools > Memory Farm > Match Wall Player Tags To Place 1 makes Place 2-6 of the
+    // 2026-12-01 "ปรับให้เป็นแบบ place1 ทุกอัน": Tools > Memory Farm > Match Wall Player Tags To Place 1 makes Place 2-8 of the
     // wall's player tags (Wall Player Tags in the open scene) look like Place 1: the same size and height on the wall, and the
     // same layout and look for Header, Score Box, Name, Score and Verdict. Each place stays where it is across the wall, and
     // keeps its own header colour and name text. It can be undone (Ctrl+Z). It also runs once by itself in each Editor session
@@ -44,7 +44,7 @@ namespace Fortal.Editor
             }
             var parent = (RectTransform)template.parent;
             int changed = 0;
-            for (int i = 2; i <= 6; i++)
+            for (int i = 2; i <= row.PlaceCount; i++)
             {
                 if (!(row.transform.Find("Place " + i) is RectTransform place)) continue;
                 Undo.RecordObject(place, "Match Wall Player Tags To Place 1");

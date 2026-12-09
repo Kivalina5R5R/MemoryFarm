@@ -131,7 +131,10 @@ namespace Deepspace
         [SerializeField] Image answerTimerFill;
         [SerializeField] RawImage farmerPrefab;
         [SerializeField] RawImage animalPrefab;
-        [SerializeField, Range(1, 6)] int playerCount = 4;
+        // The most players a round can have (2026-12-08 "ทำให้เล่นได้8คน": eight, was six). Answer signs and farmers per
+        // parade are a separate thing and stay at six.
+        const int MaxPlayers = FloorPlayerInput.MaxSlots;
+        [SerializeField, Range(1, MaxPlayers)] int playerCount = 4;
 
         [Header("Memory Farm")]
         [SerializeField] float arenaWidthMeters = 11f;
@@ -256,7 +259,7 @@ namespace Deepspace
         const string ReplayGame = "MemoryFarm";
         static readonly string[] ReplayZoneStates = { "zone0", "zone1", "zone2", "zone3", "zone4", "zone5" };
         readonly ReplayLeadTracker replayLead = new ReplayLeadTracker();
-        readonly List<ReplayPlayer> replayFrame = new List<ReplayPlayer>(6);
+        readonly List<ReplayPlayer> replayFrame = new List<ReplayPlayer>(MaxPlayers);
         int[] replayLastZone = new int[0];
         float[] replaySwitchTimeLeft = new float[0];
 
@@ -447,8 +450,8 @@ namespace Deepspace
         void ResolvePlayers()
         {
             players.Clear();
-            playerCount = Mathf.Clamp(playerCount, 1, 6);
-            for (int i = 0; i < 6; i++)
+            playerCount = Mathf.Clamp(playerCount, 1, MaxPlayers);
+            for (int i = 0; i < MaxPlayers; i++)
             {
                 var cursor = FindDirectRectIn(characterPanel, $"Player {i + 1}") ?? CreatePlayerAnchor(i);
                 cursor.gameObject.SetActive(i < playerCount);
@@ -468,10 +471,25 @@ namespace Deepspace
             return anchor;
         }
 
+        // 2026-12-09 "player ตอนเข้ามาตอนแรกจะไม่มีสี จะมีสีก็ต่อเมื่อเลือกหมายเลขเสร็จแล้ว": a ring stays plain white at the
+        // menu and on the pads until its player has claimed a pad, then takes that pad's colour. Once the pads are done the
+        // slots are in pad order, so from then on (and for mid-game joiners) the slot's own colour is the number's colour.
+        static readonly Color UnpickedMarker = Color.white;
+
         void TintPlayerMarkers()
         {
             if (floorPlayers == null) return;
-            for (int slot = 0; slot < FloorPlayerInput.MaxSlots; slot++) floorPlayers.TintMarker(slot, PlayerColor(slot));
+            for (int slot = 0; slot < FloorPlayerInput.MaxSlots; slot++) floorPlayers.TintMarker(slot, MarkerColor(slot));
+        }
+
+        Color MarkerColor(int slot)
+        {
+            if (PadsActive)
+            {
+                int pad = pads.PadOf(slot);
+                return pad >= 0 ? PlayerColor(pad) : UnpickedMarker;
+            }
+            return gameStarted ? PlayerColor(slot) : UnpickedMarker;
         }
 
         void ResolveChoices()
@@ -501,6 +519,7 @@ namespace Deepspace
             {
                 if (rect != null && rect.gameObject.scene.IsValid() && rect.name == "Panel == Player Score") AddScorePanel(rect);
             }
+            foreach (var panel in scorePanels) EnsureScoreRows(panel);
         }
 
         FloorPlayerInput floorPlayers;
@@ -1601,12 +1620,17 @@ namespace Deepspace
         static Color Hex(int rgb) => UiThemeKit.Rgb(rgb);
 
         // A player's colour, everywhere in Memory Farm (it used to be Boss Slayer's palette, until the 2026-12-01 UI set).
+        static readonly Color[] PlayerColors =
+        {
+            Hex(0xD34D38), Hex(0x28A3C6), Hex(0xF3A72F), Hex(0x3CC055), Hex(0x6332A5), Hex(0xC76993), Hex(0x2E4BB0), Hex(0x8A5630)
+        };
+
         static Color PlayerColor(int index)
         {
             // 2026-12-01: the header colours of the Memory Farm UI set (GameUi/Player_*), so a player's floor circle, pad and
-            // wall tag match: red, blue, yellow, green, purple, pink.
-            Color[] colors = { Hex(0xD34D38), Hex(0x28A3C6), Hex(0xF3A72F), Hex(0x3CC055), Hex(0x6332A5), Hex(0xC76993) };
-            return colors[Mathf.Clamp(index, 0, colors.Length - 1)];
+            // wall tag match: red, blue, yellow, green, purple, pink. 2026-12-08: Players 7 and 8 are navy and brown; the set has
+            // no header of theirs, so their wall tag tints the white header (GameUi/Player_White) with these colours.
+            return PlayerColors[Mathf.Clamp(index, 0, PlayerColors.Length - 1)];
         }
 
         static RectTransform FindRectIn(Transform root, string name)

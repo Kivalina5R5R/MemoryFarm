@@ -15,9 +15,10 @@ namespace Deepspace
             foreach (var camera in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (camera.gameObject.scene != gameObject.scene || camera.targetTexture != null) continue;
-                if (camera.targetDisplay == Fortal.Display.DisplayOutput.FloorDisplayIndex)
+                // The displays as they are now: a build with a startup monitor moves the floor and the wall off 0 and 1.
+                if (camera.targetDisplay == Fortal.Display.DisplayOutput.Floor)
                     camera.cullingMask = (camera.cullingMask | (1 << Visual3DFollower.FloorLayer)) & ~(1 << Visual3DFollower.WallLayer);
-                else if (camera.targetDisplay == 1)
+                else if (camera.targetDisplay == Fortal.Display.DisplayOutput.Wall)
                     camera.cullingMask = (camera.cullingMask | (1 << Visual3DFollower.WallLayer)) & ~(1 << Visual3DFollower.FloorLayer);
             }
         }

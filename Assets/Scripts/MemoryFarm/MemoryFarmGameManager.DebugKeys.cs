@@ -8,6 +8,7 @@ namespace Deepspace
     // Keys for checking the game quickly, in the Editor and development builds only.
     //   M: skip the current question and go on to whatever follows it.
     //   N: skip the rest of the current set and go on to whatever follows it.
+    // (The skipping itself is in MemoryFarmGameManager.Admin, so the admin menu can do it in any build.)
     // Between sets (set break, minigame) both keys end that part and start the next set. Skipped questions score nothing.
     // Keys that stand in for the launcher's buttons. They work at any time, the menu included:
     //   T: the launcher's TH/EN (switches between Thai and English).
@@ -18,8 +19,8 @@ namespace Deepspace
         {
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
-            if (keyboard.mKey.wasPressedThisFrame) DebugSkip(false);
-            else if (keyboard.nKey.wasPressedThisFrame) DebugSkip(true);
+            if (keyboard.mKey.wasPressedThisFrame) SkipAhead(false);
+            else if (keyboard.nKey.wasPressedThisFrame) SkipAhead(true);
         }
 
         // Goes through the same hooks the launcher's messages use, so these keys test the real path.
@@ -54,46 +55,6 @@ namespace Deepspace
             }
             FortalArenaRemote.OpenTutorial?.Invoke();
             Debug.Log("[Debug keys] H: how to play opened");
-        }
-
-        void DebugSkip(bool wholeSet)
-        {
-            switch (state)
-            {
-                case GameState.Countdown:
-                    if (countdownNumber != null) countdownNumber.Hide();
-                    if (wholeSet) DebugSkipSet();
-                    else StartWatch();
-                    break;
-                case GameState.Rule:
-                    ShowRuleUi(false);
-                    if (wholeSet) DebugSkipSet();
-                    else StartWatch();
-                    break;
-                case GameState.Break:
-                    StartWatch();
-                    break;
-                case GameState.Minigame:
-                    EndMinigame();
-                    StartWatch();
-                    break;
-                case GameState.Watch:
-                case GameState.Question:
-                case GameState.Reveal:
-                    ClearParadeViews();
-                    if (wholeSet) DebugSkipSet();
-                    else AdvancePastQuestion();
-                    break;
-                default:
-                    return;
-            }
-            Debug.Log($"[Debug keys] {(wholeSet ? "N" : "M")}: now set {currentSet}, question {currentSection}, {state}");
-        }
-
-        void DebugSkipSet()
-        {
-            currentSection = sectionsPerSet;
-            AdvancePastQuestion();
         }
     }
 }

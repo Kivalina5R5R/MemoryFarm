@@ -24,8 +24,8 @@ namespace Deepspace
         [SerializeField, Min(1f)] float dropoutGiveUpSeconds = 20f;
         const float ResumeCountdownSeconds = 3f;
 
-        readonly bool[] readyPresent = new bool[6], participant = new bool[6], droppedOut = new bool[6];
-        readonly float[] missingFor = new float[6], rejoinFor = new float[6];
+        readonly bool[] readyPresent = new bool[MaxPlayers], participant = new bool[MaxPlayers], droppedOut = new bool[MaxPlayers];
+        readonly float[] missingFor = new float[MaxPlayers], rejoinFor = new float[MaxPlayers];
         bool signalPaused;
         float pausedFor, resumeTimer;
         MemoryFarmReadyPanel wallReady, floorReady;
@@ -35,7 +35,7 @@ namespace Deepspace
 
         void ApplyPlayerCount(int count)
         {
-            count = Mathf.Clamp(count, 1, 6);
+            count = Mathf.Clamp(count, 1, MaxPlayers);
             if (count == players.Count) return;
             playerCount = count;
             ResolvePlayers();
@@ -178,7 +178,7 @@ namespace Deepspace
         void UpdateLateJoiners()
         {
             if (!PadsActive || pads.Finishing || UsesEditorMouse) return;
-            int count = Mathf.Min(floorPlayers.SlotCount, 6);
+            int count = Mathf.Min(floorPlayers.SlotCount, MaxPlayers);
             if (count <= players.Count) return;
 
             int firstNew = players.Count;
@@ -246,6 +246,8 @@ namespace Deepspace
         static readonly PlayerPadArt.Look FarmPadLook = new()
         {
             Folder = "MemoryFarm/PlayerSelect",
+            // 2026-12-09 "ปุ่มใหญ่ไป ให้พอดีกับสนาม": smaller than the .175 default, so 1-4 players get the same pad size as 8.
+            Size = .14f,
             NumberInk = new Color(.357f, .239f, .145f),
         };
 
@@ -282,8 +284,8 @@ namespace Deepspace
             return pads;
         }
 
-        // Pad k's claim note climbs the G major scale (the music's key): G A B D E G.
-        static readonly int[] PadNoteSemitones = { 0, 2, 4, 7, 9, 12 };
+        // Pad k's claim note climbs the G major scale (the music's key): G A B D E G, then A B for pads 7-8 (2026-12-08).
+        static readonly int[] PadNoteSemitones = { 0, 2, 4, 7, 9, 12, 14, 16 };
         static float PadNotePitch(int pad) => Mathf.Pow(2f, PadNoteSemitones[pad % PadNoteSemitones.Length] / 12f);
 
         // A set's change of place: the sparkle peaks as its white (0.5 s rise) covers the wall.

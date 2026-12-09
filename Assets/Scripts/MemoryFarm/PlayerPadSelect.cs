@@ -84,6 +84,9 @@ namespace Deepspace
             }
         }
 
+        // The pad the player in slot z has claimed while the pads are up, or -1 (not picked yet, or no pads running).
+        public int PadOf(int slot) => Active && slot >= 0 && slot < MaxPads ? playerPad[slot] : -1;
+
         const float StandingScale = 1.04f, PressSmoothing = 18f, StepOnPunch = .18f;
         // 2026-11-27 "ปุ่ม animation เด้งออกมา": the pads pop out one after another (overshoot, then settle) when they come up.
         const float IntroSeconds = .45f, IntroStagger = .08f;
@@ -91,15 +94,18 @@ namespace Deepspace
 
         bool Live => style != null && style.Players != null && style.Players.IsLive;
 
+        // One pad per player the game can have (eight since 2026-12-08).
+        const int MaxPads = FloorPlayerInput.MaxSlots;
+
         Style style;
         RectTransform wallParent, floorParent, floor, wall, cursorLayer;
         Action done;
         bool editorMouse;
-        readonly int[] padOwner = new int[6], playerPad = new int[6], holdPad = new int[6];
-        readonly float[] hold = new float[6], punch = new float[6], outro = new float[6], press = new float[6], appear = new float[6];
-        readonly RectTransform[] pads = new RectTransform[6], cards = new RectTransform[6], cursors = new RectTransform[6];
-        readonly Image[] padFills = new Image[6], padBars = new Image[6], cardFills = new Image[6], cursorRings = new Image[6];
-        readonly TMP_Text[] padStates = new TMP_Text[6], cardStates = new TMP_Text[6];
+        readonly int[] padOwner = new int[MaxPads], playerPad = new int[MaxPads], holdPad = new int[MaxPads];
+        readonly float[] hold = new float[MaxPads], punch = new float[MaxPads], outro = new float[MaxPads], press = new float[MaxPads], appear = new float[MaxPads];
+        readonly RectTransform[] pads = new RectTransform[MaxPads], cards = new RectTransform[MaxPads], cursors = new RectTransform[MaxPads];
+        readonly Image[] padFills = new Image[MaxPads], padBars = new Image[MaxPads], cardFills = new Image[MaxPads], cursorRings = new Image[MaxPads];
+        readonly TMP_Text[] padStates = new TMP_Text[MaxPads], cardStates = new TMP_Text[MaxPads];
 
         public static PlayerPadSelect Install(MonoBehaviour game, RectTransform wall, RectTransform floor, Style style)
         {
@@ -111,11 +117,11 @@ namespace Deepspace
         // count players pick; `finished` runs once (at once without UWB unless the Editor mouse plays P1).
         public void Begin(int count, Action finished, bool editorMouseIsP1 = false)
         {
-            Count = Mathf.Clamp(count, 1, 6);
+            Count = Mathf.Clamp(count, 1, MaxPads);
             editorMouse = editorMouseIsP1 && Application.isEditor;
             if (!Live && !editorMouse) { finished?.Invoke(); return; }
             done = finished; Active = true; Finishing = false;
-            for (int i = 0; i < 6; i++) { padOwner[i] = playerPad[i] = holdPad[i] = -1; hold[i] = 0; punch[i] = 9; outro[i] = NoOutro; press[i] = 1; appear[i] = -i * IntroStagger; }
+            for (int i = 0; i < MaxPads; i++) { padOwner[i] = playerPad[i] = holdPad[i] = -1; hold[i] = 0; punch[i] = 9; outro[i] = NoOutro; press[i] = 1; appear[i] = -i * IntroStagger; }
             Build();
             Layout(Count);
             floor.gameObject.SetActive(true); floor.SetAsLastSibling();
@@ -130,7 +136,7 @@ namespace Deepspace
         {
             if (!Active) return;
             int before = Count;
-            Count = Mathf.Clamp(count, 1, 6);
+            Count = Mathf.Clamp(count, 1, MaxPads);
             for (int k = before; k < Count; k++) appear[k] = -(k - before) * IntroStagger;   // the new pads pop out too
             Layout(Count);
             Refresh();
@@ -351,7 +357,7 @@ namespace Deepspace
                     UiThemeKit.PlaceText(hint, floor, .15f, .74f, .85f, .82f, 52 * fu);
                     Text(hint, false, style.Ink, style.BodyFont); hint.text = style.Hint;
                 }
-                for (int k = 0; k < 6; k++)
+                for (int k = 0; k < MaxPads; k++)
                 {
                     var col = style.PadColor(k);
                     var plate = UiThemeKit.MakePlate(floor, "Player Pad " + (k + 1), col, style.Plate, 26 * fu, 8 * fu, true, style.Accent, true, style.Shape);
@@ -380,7 +386,7 @@ namespace Deepspace
                 cursorLayer = UiThemeKit.Child(floor, "Cursors");
                 UiThemeKit.Stretch(cursorLayer, 0);
                 float size = 130 * fu;
-                for (int z = 0; z < 6; z++)
+                for (int z = 0; z < MaxPads; z++)
                 {
                     var c = UiThemeKit.Child(cursorLayer, "Cursor " + (z + 1));
                     c.sizeDelta = new Vector2(size, size); c.pivot = new Vector2(.5f, .5f);
@@ -415,7 +421,7 @@ namespace Deepspace
                 var heading = UiThemeKit.Text(wall, "Title", style.TitleFont);
                 UiThemeKit.PlaceText(heading, wall, .25f, top - .09f, .75f, top, 120 * u);
                 Text(heading, true, style.Accent, style.TitleFont); heading.text = style.Title;
-                for (int k = 0; k < 6; k++)
+                for (int k = 0; k < MaxPads; k++)
                 {
                     var col = style.PadColor(k);
                     var card = UiThemeKit.MakePlate(wall, "Player Card " + (k + 1), col, style.Plate, 30 * u, 8 * u, true, style.Accent, false, style.Shape);
@@ -456,7 +462,7 @@ namespace Deepspace
             float gap = .025f, width = Mathf.Min(.19f, (.80f - gap * (n - 1)) / n), total = n * width + (n - 1) * gap, x0 = .5f - total / 2;
             float wallW = Mathf.Min(.12f, (.70f - .012f * (n - 1)) / n), wallTotal = n * wallW + (n - 1) * .012f, wx0 = .5f - wallTotal / 2;
             float wallTop = style.WallLogo != null ? .44f : .66f;
-            for (int k = 0; k < 6; k++)
+            for (int k = 0; k < MaxPads; k++)
             {
                 bool on = k < n;
                 if (pads[k] != null)

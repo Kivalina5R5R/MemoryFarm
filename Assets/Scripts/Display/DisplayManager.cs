@@ -4,9 +4,13 @@ using UnityEngine;
 
 namespace Fortal.Display
 {
-    // Routes the installation outputs: Display 1 (the main window) is the LED floor and Display 2 is
-    // the wall. The touch kiosk is retired: its camera and canvases stay wired for their settings but
-    // are switched off and never drawn, and no window opens on its monitor.
+    // Routes the installation outputs: the LED floor and the wall. In the Editor, and in a build with
+    // no startup monitor, Display 1 (the main window) is the floor and Display 2 the wall. In a build
+    // with a 1920x1080 startup monitor that is the Windows main display, the main window goes there
+    // instead: it is the window that flashes white while the game loads, so the flash lands on that
+    // screen, which then stays black under the admin menu, and the floor and the wall open as their
+    // own outputs. The touch kiosk is retired: its camera and canvases stay wired for their settings
+    // but are switched off and never drawn, and no window opens on its monitor.
     [DefaultExecutionOrder(-200)]
     public sealed class DisplayManager : MonoBehaviour
     {
@@ -14,6 +18,7 @@ namespace Fortal.Display
         [SerializeField] private Camera kioskCamera;
         [SerializeField] private Canvas[] kioskCanvases;
         [SerializeField] private Vector2Int kioskDisplayResolution = new Vector2Int(1080, 1920);
+        [SerializeField] private string kioskMonitorName = "";
 
         [Header("Display 2 - Wall")]
         [SerializeField] private Camera sideCamera;
@@ -38,17 +43,41 @@ namespace Fortal.Display
         [SerializeField, Min(30)] private int refreshRate = 60;
         [SerializeField] private Color sideDisplayBackground = new Color(0.025f, 0.035f, 0.055f, 1f);
 
+        [Header("Startup Monitor (white flash + admin menu)")]
+        // The monitor that takes the main window (and its white loading flash) in a build. Matched by
+        // shape; with no such monitor connected, the floor stays the main window as before.
+        [SerializeField] private bool useStartupMonitor = true;
+        [SerializeField] private Vector2Int startupDisplayResolution = new Vector2Int(1920, 1080);
+        [SerializeField] private Color startupDisplayBackground = Color.black;
+
         public Vector2Int SideDisplayResolution => sideDisplayResolution;
         public Vector2Int FloorDisplayResolution => floorDisplayResolution;
 
         private int floorOutputWidth;
         private int floorOutputHeight;
         private int wallDisplayIndex = DisplayOutput.WallDisplayIndex;
+        private int floorDisplayIndex = DisplayOutput.FloorDisplayIndex;
+        // Clears the startup screen to its background; nothing in the scene is drawn there.
+        private Camera startupCamera;
+        // Where the admin menu draws: Display 3 in the Editor, the startup monitor (the main window) in a
+        // build that has one, and otherwise a display that is never opened, so it stays hidden.
+        private int adminDisplayIndex = DisplayOutput.RetiredKioskDisplayIndex;
+
+        // A monitor counts as the startup monitor only this close to its aspect ratio.
+        private const float StartupAspectTolerance = 0.05f;
+
+        public int AdminDisplayIndex => adminDisplayIndex;
+        // The Unity displays the floor and the wall draw on now. A build with a startup monitor moves them off
+        // Display 1 and 2 a few frames after it opens.
+        public int FloorDisplayIndex => floorDisplayIndex;
+        public int WallDisplayIndex => wallDisplayIndex;
 
         private void Awake()
         {
             RetireKiosk();
             ConfigureOutputs();
+            // The Editor previews the startup screen and its admin menu on Display 3.
+            if (Application.isEditor) CreateStartupCamera(DisplayOutput.RetiredKioskDisplayIndex);
 
             if (placeOutputsOnMatchingMonitors && !Application.isEditor)
             {
@@ -89,13 +118,41 @@ namespace Fortal.Display
                     $"workArea={layout[i].workArea}", this);
             }
 
-            // Unity reopens on the monitor it last used (or the Windows main display, which may be the
-            // old kiosk), so bring the main window to the floor every launch.
-            int floorMonitor = FindFloorMonitor(layout);
-            if (floorMonitor >= 0 && !layout[floorMonitor].Equals(Screen.mainWindowDisplayInfo))
+            // Unity numbers its displays once, when the game opens: display 0 is the monitor it opened on,
+            // and moving the main window later does not renumber them. So the startup screen can only be
+            // the monitor the game opened on (the Windows main display), and that monitor is never the
+            // floor, even when the floor monitor has the same shape.
+            int openedOn = FindMonitor(layout, Screen.mainWindowDisplayInfo);
+            int startupMonitor = useStartupMonitor && openedOn >= 0 && IsStartupShaped(layout[openedOn]) ? openedOn : -1;
+            int floorMonitor = FindFloorMonitor(layout, startupMonitor);
+            int floorOutput = floorMonitor >= 0 ? FindOutputBySize(layout[floorMonitor]) : -1;
+            if (useStartupMonitor && startupMonitor < 0)
             {
-                DisplayInfo target = layout[floorMonitor];
-                Debug.Log($"[DisplayManager] Moving main window to floor monitor {floorMonitor} \"{target.name}\"", this);
+                Debug.LogWarning("[DisplayManager] The game did not open on a 1920x1080 monitor, so the floor is " +
+                    "the main window. Set the 1920x1080 monitor as the Windows main display to open on it.", this);
+            }
+            // 2026-12-09, from BossSlayer: Unity opens on the monitor it saved when it last quit, not on the Windows main
+            // display, so once it has quit on the floor it keeps opening there. Then the game starts itself again on the
+            // PC monitor, once.
+            int pcMonitor = useStartupMonitor && startupMonitor < 0 && floorMonitor >= 0
+                ? FindStartupShapedMonitor(layout, floorMonitor) : -1;
+            if (pcMonitor >= 0 && TryRelaunchOnMonitor(pcMonitor)) yield break;
+            if (startupMonitor >= 0 && floorOutput < 1)
+            {
+                Debug.LogWarning("[DisplayManager] No other output matches the floor monitor, so the floor stays " +
+                    "the main window.", this);
+                startupMonitor = -1;
+                floorMonitor = FindFloorMonitor(layout, -1);
+            }
+            bool floorIsMain = startupMonitor < 0;
+            // If the game still opened on the floor, the PC monitor is an output of its own and takes the admin menu.
+            int adminOutput = floorIsMain && pcMonitor >= 0 ? FindOutputBySize(layout[pcMonitor]) : -1;
+            int mainMonitor = floorIsMain ? floorMonitor : startupMonitor;
+            if (mainMonitor >= 0 && !layout[mainMonitor].Equals(Screen.mainWindowDisplayInfo))
+            {
+                DisplayInfo target = layout[mainMonitor];
+                string role = floorIsMain ? "floor" : "startup";
+                Debug.Log($"[DisplayManager] Moving main window to {role} monitor {mainMonitor} \"{target.name}\"", this);
 
                 // Moving a fullscreen window is unreliable, so move it as a window and go fullscreen afterwards.
                 if (Screen.fullScreenMode != FullScreenMode.Windowed)
@@ -107,12 +164,19 @@ namespace Fortal.Display
                 yield return null;
             }
 
-            ApplyFloorResolution();
+            if (floorIsMain) ApplyFloorResolution();
+            else ApplyStartupResolution();
             yield return null;
-            Debug.Log($"[DisplayManager] Floor (main window) is on \"{Screen.mainWindowDisplayInfo.name}\"", this);
+            Debug.Log($"[DisplayManager] Main window ({(floorIsMain ? "floor" : "startup")}) is on " +
+                $"\"{Screen.mainWindowDisplayInfo.name}\"", this);
 
-            FindWallOutput();
+            if (!floorIsMain) adminDisplayIndex = DisplayOutput.FloorDisplayIndex;
+            else if (adminOutput >= 1) adminDisplayIndex = adminOutput;
+            FindOutputs(floorIsMain, floorOutput);
+            // Before ConfigureOutputs: the cameras must still be on the old numbers to be matched.
+            RetargetScene();
             ConfigureOutputs();
+            if (!floorIsMain || adminOutput >= 1) CreateStartupCamera(adminDisplayIndex);
 
             if (activateSecondDisplayOnAwake)
             {
@@ -127,6 +191,87 @@ namespace Fortal.Display
             if (!applyPaperArenaResolutionsInStandalone || Application.isEditor) return;
             Screen.SetResolution(floorDisplayResolution.x, floorDisplayResolution.y,
                 FullScreenMode.FullScreenWindow, TargetRefreshRate);
+        }
+
+        private void ApplyStartupResolution()
+        {
+            if (!applyPaperArenaResolutionsInStandalone || Application.isEditor) return;
+            Screen.SetResolution(startupDisplayResolution.x, startupDisplayResolution.y,
+                FullScreenMode.FullScreenWindow, TargetRefreshRate);
+        }
+
+        // Starts the game again with Unity's -monitor option (1-based, the same order as Screen.GetDisplayLayout)
+        // and quits this copy. Never when this copy was itself started with -monitor, so it cannot loop.
+        private bool TryRelaunchOnMonitor(int monitor)
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            var passOn = new System.Text.StringBuilder();
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-monitor", System.StringComparison.OrdinalIgnoreCase)) return false;
+                passOn.Append(" \"").Append(args[i]).Append('"');
+            }
+            passOn.Append(" -monitor ").Append(monitor + 1);
+            try
+            {
+                Debug.LogWarning($"[DisplayManager] Opened on the floor; starting again on PC monitor {monitor}", this);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(args[0], passOn.ToString().Trim())
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(args[0])
+                });
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[DisplayManager] Could not start again: {e.Message}", this);
+                return false;
+            }
+            Application.Quit();
+            return true;
+        }
+
+        // The first monitor shaped like the startup resolution, other than the excluded one (the floor), or -1.
+        private int FindStartupShapedMonitor(List<DisplayInfo> layout, int excluded)
+        {
+            for (int i = 0; i < layout.Count; i++)
+            {
+                if (i != excluded && IsStartupShaped(layout[i])) return i;
+            }
+            return -1;
+        }
+
+        // True when the monitor is shaped like the startup resolution.
+        private bool IsStartupShaped(DisplayInfo monitor)
+        {
+            if (startupDisplayResolution.x <= 0 || startupDisplayResolution.y <= 0) return false;
+            if (monitor.width <= 0 || monitor.height <= 0) return false;
+            float wanted = (float)startupDisplayResolution.x / startupDisplayResolution.y;
+            return Mathf.Abs((float)monitor.width / monitor.height - wanted) <= StartupAspectTolerance;
+        }
+
+        // The layout entry for this monitor, or -1.
+        private static int FindMonitor(List<DisplayInfo> layout, DisplayInfo monitor)
+        {
+            for (int i = 0; i < layout.Count; i++)
+            {
+                if (layout[i].Equals(monitor)) return i;
+            }
+            return -1;
+        }
+
+        // The startup screen shows only its background and the admin menu; nothing in the scene is
+        // drawn there. In a build it is the main window, Unity display 0.
+        private void CreateStartupCamera(int displayIndex)
+        {
+            if (startupCamera != null) return;
+            var cameraObject = new GameObject("Startup Display Camera");
+            cameraObject.transform.SetParent(transform, false);
+            startupCamera = cameraObject.AddComponent<Camera>();
+            startupCamera.cullingMask = 0;
+            startupCamera.clearFlags = CameraClearFlags.SolidColor;
+            startupCamera.backgroundColor = startupDisplayBackground;
+            startupCamera.depth = -100f;
+            startupCamera.targetDisplay = displayIndex;
         }
 
         private RefreshRate TargetRefreshRate => new RefreshRate
@@ -146,12 +291,14 @@ namespace Fortal.Display
         }
 
         // By name when floorMonitorName is set, otherwise the monitor shaped most like the floor.
-        private int FindFloorMonitor(List<DisplayInfo> layout)
+        // The excluded monitor (the startup screen, or -1 for none) is never picked.
+        private int FindFloorMonitor(List<DisplayInfo> layout, int excluded)
         {
             if (!string.IsNullOrWhiteSpace(floorMonitorName))
             {
                 for (int i = 0; i < layout.Count; i++)
                 {
+                    if (i == excluded) continue;
                     if (layout[i].name != null &&
                         layout[i].name.IndexOf(floorMonitorName.Trim(), System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {
@@ -165,6 +312,7 @@ namespace Fortal.Display
             float bestScore = float.MaxValue;
             for (int i = 0; i < layout.Count; i++)
             {
+                if (i == excluded) continue;
                 float score = MatchScore(layout[i].width, layout[i].height, floorDisplayResolution);
                 if (score < bestScore)
                 {
@@ -175,9 +323,10 @@ namespace Fortal.Display
             return best;
         }
 
-        // Display.displays[0] is the main window (floor). The wall takes the other output closest to
-        // its shape, so a still-connected kiosk monitor is passed over.
-        private void FindWallOutput()
+        // Display.displays[0] is the main window. When it is the floor, the wall takes the other output
+        // closest to its shape, so a still-connected kiosk monitor is passed over; when it is the startup
+        // monitor, the floor takes the output the same size as its monitor and the wall the closest of the rest.
+        private void FindOutputs(bool floorIsMain, int floorOutput)
         {
             var displays = UnityEngine.Display.displays;
             for (int i = 0; i < displays.Length; i++)
@@ -185,16 +334,72 @@ namespace Fortal.Display
                 Debug.Log($"[DisplayManager] Unity display {i}: {displays[i].systemWidth}x{displays[i].systemHeight}", this);
             }
 
-            wallDisplayIndex = FindOutput(sideDisplayResolution);
+            floorDisplayIndex = floorIsMain ? DisplayOutput.FloorDisplayIndex : floorOutput;
+            wallDisplayIndex = FindOutput(sideDisplayResolution, floorDisplayIndex, adminDisplayIndex);
         }
 
-        private static int FindOutput(Vector2Int resolution)
+        // 2026-12-09, from BossSlayer: the game's own cameras and canvases (the FloorDisplay canvas is not in
+        // floorCanvases, and ArcadeJuice's reward overlays copy their area canvas's display) are aimed at the floor's or
+        // the wall's display by number. Once a build has moved those outputs, each one still on the old number is sent
+        // to the new one; later ones read DisplayOutput.Floor / Wall or copy an existing canvas.
+        private void RetargetScene()
+        {
+            int oldFloor = DisplayOutput.Floor, oldWall = DisplayOutput.Wall;
+            int newFloor = floorDisplayIndex, newWall = WallIndex;
+            DisplayOutput.Set(newFloor, newWall);
+            if (oldFloor == newFloor && oldWall == newWall) return;
+
+            int moved = 0;
+            foreach (Camera camera in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (camera.gameObject.scene != gameObject.scene || camera == startupCamera) continue;
+                if (Retarget(camera.targetDisplay, oldFloor, newFloor, oldWall, newWall, out int target))
+                {
+                    camera.targetDisplay = target;
+                    moved++;
+                }
+            }
+            foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (canvas.gameObject.scene != gameObject.scene || !canvas.isRootCanvas) continue;
+                if (Retarget(canvas.targetDisplay, oldFloor, newFloor, oldWall, newWall, out int target))
+                {
+                    canvas.targetDisplay = target;
+                    moved++;
+                }
+            }
+            Debug.Log($"[DisplayManager] Floor display {oldFloor} -> {newFloor}, wall display {oldWall} -> {newWall}: " +
+                $"{moved} cameras and canvases followed", this);
+        }
+
+        // True, with the new number, when display was the old floor's or the old wall's.
+        private static bool Retarget(int display, int oldFloor, int newFloor, int oldWall, int newWall, out int target)
+        {
+            target = display == oldFloor ? newFloor : display == oldWall ? newWall : display;
+            return target != display;
+        }
+
+        // The Unity display, other than the main window, whose monitor has exactly this monitor's size,
+        // or -1 when there is none.
+        private static int FindOutputBySize(DisplayInfo monitor)
+        {
+            var displays = UnityEngine.Display.displays;
+            for (int i = 1; i < displays.Length; i++)
+            {
+                if (displays[i].systemWidth == monitor.width && displays[i].systemHeight == monitor.height) return i;
+            }
+            return -1;
+        }
+
+        // The output shaped most like resolution, skipping the main window and the ones already taken.
+        private static int FindOutput(Vector2Int resolution, int taken, int alsoTaken = -1)
         {
             var displays = UnityEngine.Display.displays;
             int best = -1;
             float bestScore = float.MaxValue;
             for (int i = 1; i < displays.Length; i++)
             {
+                if (i == taken || i == alsoTaken) continue;
                 float score = MatchScore(displays[i].systemWidth, displays[i].systemHeight, resolution);
                 if (score < bestScore)
                 {
@@ -218,7 +423,8 @@ namespace Fortal.Display
         private void LateUpdate()
         {
             if (Application.isEditor || !applyPaperArenaResolutionsInStandalone || floorCamera == null) return;
-            UnityEngine.Display floor = UnityEngine.Display.displays[DisplayOutput.FloorDisplayIndex];
+            if (floorDisplayIndex >= UnityEngine.Display.displays.Length) return;
+            UnityEngine.Display floor = UnityEngine.Display.displays[floorDisplayIndex];
             int width = floor.renderingWidth;
             int height = floor.renderingHeight;
             if (width <= 0 || height <= 0 || floorDisplayResolution.x <= 0 || floorDisplayResolution.y <= 0) return;
@@ -243,17 +449,16 @@ namespace Fortal.Display
             floorCamera.aspect = referenceAspect;
             Debug.Log($"[DisplayManager] Floor requested={floorDisplayResolution.x}x{floorDisplayResolution.y}, " +
                 $"rendering={width}x{height}, monitor={floor.systemWidth}x{floor.systemHeight}, " +
-                $"display={DisplayOutput.FloorDisplayIndex}, displays={UnityEngine.Display.displays.Length}, viewport={viewport}", this);
+                $"display={floorDisplayIndex}, displays={UnityEngine.Display.displays.Length}, viewport={viewport}", this);
         }
 
         [ContextMenu("Configure Camera And Canvas Outputs")]
         public void ConfigureOutputs()
         {
-            // The floor is always the main window; a build may move the wall to whichever Unity
-            // display matches its monitor.
+            // A build may move the floor and the wall to whichever Unity displays match their monitors.
             if (floorCamera != null)
             {
-                floorCamera.targetDisplay = DisplayOutput.FloorDisplayIndex;
+                floorCamera.targetDisplay = floorDisplayIndex;
             }
 
             if (sideCamera != null)
@@ -274,7 +479,7 @@ namespace Fortal.Display
             // The kiosk's screen (its rain, its drops) never shows past the edge of the wall or the floor.
             HideFrom(sideCamera, kioskCanvases, sideCanvases);
             HideFrom(floorCamera, kioskCanvases, floorCanvases);
-            SetCanvasDisplay(floorCanvases, DisplayOutput.FloorDisplayIndex);
+            SetCanvasDisplay(floorCanvases, floorDisplayIndex);
             SetCanvasDisplay(sideCanvases, WallIndex);
         }
 
@@ -289,7 +494,15 @@ namespace Fortal.Display
                 return;
             }
 
+            if (floorDisplayIndex != DisplayOutput.FloorDisplayIndex)
+            {
+                ActivateOutput(floorDisplayIndex, floorDisplayResolution, "Floor");
+            }
             ActivateOutput(wallDisplayIndex, sideDisplayResolution, "Wall");
+            if (!Application.isEditor && adminDisplayIndex >= 1 && adminDisplayIndex != DisplayOutput.RetiredKioskDisplayIndex)
+            {
+                ActivateOutput(adminDisplayIndex, startupDisplayResolution, "Admin");
+            }
         }
 
         private void ActivateOutput(int displayIndex, Vector2Int resolution, string role)

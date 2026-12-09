@@ -83,8 +83,8 @@ namespace Deepspace
             [MemoryFarmSound.HowToPlay] = new("how_to_play", .5f, 1),
             // 2026-12-03: these are made in code, and levelled to the older effects that do the same job.
             [MemoryFarmSound.HowToPlayClose] = new("sign_close", .5f, 1),
-            // Up to six pads pop out one after another, a note higher each, so all of them may ring together.
-            [MemoryFarmSound.PadAppear] = new("pad_appear", .03f, 6),
+            // Up to eight pads pop out one after another, a note higher each, so all of them may ring together.
+            [MemoryFarmSound.PadAppear] = new("pad_appear", .03f, FloorPlayerInput.MaxSlots),
             [MemoryFarmSound.WhoIsMissing] = new("who_missing", .5f, 1),
             [MemoryFarmSound.NoAnswer] = new("no_answer", .5f, 1),
             // Sits under the result melody.

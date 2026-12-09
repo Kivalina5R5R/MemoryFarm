@@ -36,10 +36,12 @@ namespace Deepspace
             if (scoreBox != null) scoreBox.pixelsPerUnitMultiplier = multiplier;
         }
 
-        // headerArt is the player's colour; verdict is "", "CORRECT", "INCORRECT" or "ABSENT".
-        public void Show(Sprite headerArt, string playerName, int score, string verdict)
+        // headerArt is the player's colour (headerTint is white for the drawn colours, the player's colour over the white
+        // header for Players 7-8); verdict is "", "CORRECT", "INCORRECT" or "ABSENT".
+        public void Show(Sprite headerArt, Color headerTint, string playerName, int score, string verdict)
         {
             if (header != null && headerArt != null && header.sprite != headerArt) header.sprite = headerArt;
+            if (header != null) header.color = headerTint;
             if (nameLabel != null) nameLabel.text = playerName;
             if (scoreLabel != null) scoreLabel.text = score.ToString();
             if (verdictLabel != null)

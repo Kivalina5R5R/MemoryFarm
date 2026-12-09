@@ -13,7 +13,7 @@ namespace Deepspace
     //   * With every number used, a newcomer takes over the slot of a customer taken off the launcher's list, from 0.
     public sealed partial class MemoryFarmGameManager
     {
-        readonly bool[] sitsOutMinigame = new bool[FloorPlayerInput.MaxSlots];
+        readonly bool[] sitsOutMinigame = new bool[MaxPlayers];
 
         void OnDestroy()
         {
@@ -24,7 +24,7 @@ namespace Deepspace
         {
             // The Ready state belongs to the player pads (UpdateLateJoiners), and the result rows are already laid out.
             if (floorPlayers == null || state == GameState.Ready || state == GameState.Result) return;
-            int count = Mathf.Min(floorPlayers.SlotCount, FloorPlayerInput.MaxSlots);
+            int count = Mathf.Min(floorPlayers.SlotCount, MaxPlayers);
             if (count <= players.Count) return;
 
             while (players.Count < count)

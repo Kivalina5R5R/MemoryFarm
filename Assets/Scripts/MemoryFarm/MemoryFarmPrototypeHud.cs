@@ -39,6 +39,7 @@ namespace Deepspace
         // the wall, since players hardly look down; the floor sign stays hidden. Built at runtime on first use.
         TMP_Text wallWatch;
         readonly UiThemeKit.Plate[] tagPlates = new UiThemeKit.Plate[6], tagBands = new UiThemeKit.Plate[6];
+        // Sized for the fallback row's six tags.
         readonly int[] shownScores = { -1, -1, -1, -1, -1, -1 };
         readonly float[] punchAge = { 9, 9, 9, 9, 9, 9 };
         bool reveal;
@@ -180,8 +181,9 @@ namespace Deepspace
                 wallWatch.gameObject.SetActive(phase == "Watch");
                 UiThemeKit.Sync(wallWatchPlate, wallWatch);
             }
-            count = Mathf.Clamp(count, 1, 6);
             if (wallTags != null) return;
+            // The code-built fallback row has six tags (players past that show only on the WallPlayerTags prefab).
+            count = Mathf.Clamp(count, 1, tags.Length);
             if (gameSkin) { PlaceSkinnedTags(count); return; }
             // Whatever the player count, the row as a whole stays centred on the wall.
             float rowWidth = TagPitch * (count - 1) + TagWidth, start = .5f - rowWidth * .5f;
@@ -206,7 +208,7 @@ namespace Deepspace
             verdict = "";
             if (wallTags != null)
             {
-                wallTags.SetPlayer(index, string.IsNullOrEmpty(label) ? $"Player {index + 1}" : label, score, verdict);
+                wallTags.SetPlayer(index, string.IsNullOrEmpty(label) ? $"Player {index + 1}" : label, score, verdict, color);
                 return;
             }
             if (tags == null || index < 0 || index >= tags.Length || tags[index] == null) return;

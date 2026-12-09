@@ -901,8 +901,9 @@ namespace Fortal.UWB
             float maxX = Mathf.Max(simulationMinMeters.x, simulationMaxMeters.x);
             float minY = Mathf.Min(simulationMinMeters.y, simulationMaxMeters.y);
             float maxY = Mathf.Max(simulationMinMeters.y, simulationMaxMeters.y);
-            // Spread up to six unlisted tags across the area without two landing on the same spot.
-            float x01 = ((Mathf.Abs(tagId) % 6) + 1f) / 7f;
+            // Spread up to eight unlisted tags (one per player) across the area without two landing on the same spot.
+            const int Spots = Fortal.Players.UWBPlayerSpawner.MaximumPlayers;
+            float x01 = ((Mathf.Abs(tagId) % Spots) + 1f) / (Spots + 1f);
             return new Vector2(Mathf.Lerp(minX, maxX, x01), Mathf.Lerp(minY, maxY, 0.5f));
         }
 

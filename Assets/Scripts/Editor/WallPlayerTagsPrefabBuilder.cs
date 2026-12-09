@@ -21,9 +21,11 @@ namespace Fortal.Editor
         const string PrefabPath = "Assets/Resources/MemoryFarm/WallPlayerTags.prefab";
         const string ArtFolder = "Assets/ART/Resources/MemoryFarm/GameUi/";
         const string FontPath = "Assets/Fonts/Outfit/Outfit Black SDF.asset";
-        static readonly string[] HeaderArt = { "Player_Red", "Player_Blue", "Player_Yellow", "Player_Green", "Player_Purple", "Player_Pink" };
-        // Tag centres across the wall, left to right; the tags' height band; one tag's width (wall fractions).
-        static readonly float[] Centres = { .066f, .194f, .311f, .689f, .817f, .934f };
+        // Players 7-8 (2026-12-08) have no drawn header: they get the white one, tinted with their colour at runtime.
+        static readonly string[] HeaderArt = { "Player_Red", "Player_Blue", "Player_Yellow", "Player_Green", "Player_Purple", "Player_Pink", "Player_White", "Player_White" };
+        // Tag centres across the wall, left to right (four each side of the plank); the tags' height band; one tag's width
+        // (wall fractions).
+        static readonly float[] Centres = { .066f, .148f, .229f, .311f, .689f, .771f, .852f, .934f };
         const float Bottom = .79f, Top = .965f, Width = .062f;
         static readonly Color Ink = new Color32(0x1E, 0x14, 0x0D, 0xFF);
 
@@ -108,7 +110,7 @@ namespace Fortal.Editor
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PrefabPath));
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
-            Debug.Log($"[Memory Farm] Built {PrefabPath}: move and resize the six tag places there.");
+            Debug.Log($"[Memory Farm] Built {PrefabPath}: move and resize the eight tag places there.");
         }
 
         static WallPlayerTag Place(RectTransform parent, int index, Sprite header, Sprite box, TMP_FontAsset font)

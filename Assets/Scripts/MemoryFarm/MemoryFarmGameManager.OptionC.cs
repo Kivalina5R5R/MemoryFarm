@@ -310,8 +310,15 @@ namespace Deepspace
         bool miniOver, miniWasPlaying;
         float miniSpawn;
         readonly List<MiniThing> miniThings = new();
-        readonly int[] miniScore = new int[6];
-        readonly float[] miniPunch = { 9, 9, 9, 9, 9, 9 };
+        readonly int[] miniScore = new int[MaxPlayers];
+        readonly float[] miniPunch = NewPunchAges();
+
+        static float[] NewPunchAges()
+        {
+            var ages = new float[MaxPlayers];
+            for (int i = 0; i < ages.Length; i++) ages[i] = 9;
+            return ages;
+        }
         MemoryFarmFloorStage floorStage;
 
         // The replay log's minigame name, English whatever the players see.
@@ -745,7 +752,7 @@ namespace Deepspace
             UiThemeKit.Skin(miniRailFill, UiThemeKit.Shape.Rounded, MemoryFarmTheme.Grass, railH * .5f);
             wallSkin.DressTimer(miniRail, miniRailFill, h);
             // one column per player: a player-colour bar on a wooden base, ear-tag label underneath
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < MaxPlayers; i++)
             {
                 var col = UiThemeKit.Child(miniWall, "Minigame player " + (i + 1));
                 var bar = UiThemeKit.MakePlate(col, "Bar", MemoryFarmTheme.WoodDark, PlayerColor(i), 24 * u, 8 * u, true, MemoryFarmTheme.Straw);

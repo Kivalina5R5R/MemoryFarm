@@ -48,6 +48,46 @@ namespace Deepspace
             resultSkinned = true;
         }
 
+        // 2026-12-08 "ทำให้เล่นได้8คน": the Wall Result prefab has rows for Players 1-6 only, so a panel with player rows gets
+        // the missing ones (Players 7-8) as copies of its last row. Every row's name label is also named after its own row:
+        // row 2's label was named "Player 1", so Player 2's launcher name never reached the result. Runtime only; the scene
+        // and the prefab stay as they are.
+        void EnsureScoreRows(RectTransform panel)
+        {
+            if (panel == null) return;
+            var present = new bool[MaxPlayers];
+            Transform last = null;
+            int lastIndex = -1;
+            foreach (Transform child in panel)
+            {
+                int index = ParseResultPlayerIndex(child.name);
+                if (index < 0 || index >= MaxPlayers) continue;
+                present[index] = true;
+                NameRowLabel(child, index, false);
+                if (index > lastIndex) { lastIndex = index; last = child; }
+            }
+            if (last == null) return;
+
+            for (int index = 0; index < MaxPlayers; index++)
+            {
+                if (present[index]) continue;
+                var row = Instantiate(last, panel, false);
+                row.name = "RawImage == Player" + (index + 1);
+                NameRowLabel(row, index, true);
+            }
+        }
+
+        // The row's name label: any text in it other than the score and the rank chip.
+        static void NameRowLabel(Transform row, int index, bool resetText)
+        {
+            foreach (var text in row.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (text.name.Contains("Score") || text.name == RankTextName) continue;
+                text.name = $"Text (TMP) == Player {index + 1}";
+                if (resetText) text.text = $"Player {index + 1}";
+            }
+        }
+
         // Result rows follow the sorted sibling order (UpdateScorePanel sorts them): the first is the winner's orange row, the
         // rest go two to a line under it, a last odd one centred.
         void LayoutResultRows(bool live)
