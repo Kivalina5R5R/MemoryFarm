@@ -40,6 +40,10 @@ namespace Fortal.Display
         [SerializeField] private string floorMonitorName = "";
         [SerializeField] private Vector2Int sideDisplayResolution = new Vector2Int(8192, 2160);
         [SerializeField] private Vector2Int floorDisplayResolution = new Vector2Int(2944, 1408);
+        // บาส 2026-12-11 "จอพื้นไม่เต็ม มีขอบดำ": the floor is drawn at its monitor's own size and the floor picture is
+        // stretched over all of it (the same fix as Deepspace / Boss Slayer / VolleyBall, 2026-12-09). Off = the old way:
+        // drawn at floorDisplayResolution and fitted inside the monitor with black bars when the shapes differ.
+        [SerializeField] private bool fillFloorMonitor = true;
         [SerializeField, Min(30)] private int refreshRate = 60;
         [SerializeField] private Color sideDisplayBackground = new Color(0.025f, 0.035f, 0.055f, 1f);
 
@@ -189,8 +193,19 @@ namespace Fortal.Display
         private void ApplyFloorResolution()
         {
             if (!applyPaperArenaResolutionsInStandalone || Application.isEditor) return;
-            Screen.SetResolution(floorDisplayResolution.x, floorDisplayResolution.y,
-                FullScreenMode.FullScreenWindow, TargetRefreshRate);
+            // The floor is the main window here, so its monitor is the one the main window is on.
+            DisplayInfo monitor = Screen.mainWindowDisplayInfo;
+            Vector2Int size = FloorOutputSize(monitor.width, monitor.height);
+            Screen.SetResolution(size.x, size.y, FullScreenMode.FullScreenWindow, TargetRefreshRate);
+        }
+
+        // The size the floor output is drawn at: its monitor's own size, so Windows has nothing to fit inside the
+        // monitor with black bars. floorDisplayResolution when the monitor's size is unknown or the fill is off.
+        private Vector2Int FloorOutputSize(int monitorWidth, int monitorHeight)
+        {
+            return fillFloorMonitor && monitorWidth > 0 && monitorHeight > 0
+                ? new Vector2Int(monitorWidth, monitorHeight)
+                : floorDisplayResolution;
         }
 
         private void ApplyStartupResolution()
@@ -428,14 +443,20 @@ namespace Fortal.Display
             int width = floor.renderingWidth;
             int height = floor.renderingHeight;
             if (width <= 0 || height <= 0 || floorDisplayResolution.x <= 0 || floorDisplayResolution.y <= 0) return;
+            float referenceAspect = (float)floorDisplayResolution.x / floorDisplayResolution.y;
+            if (fillFloorMonitor) KeepFloorCamerasInShape(referenceAspect);
             if (width == floorOutputWidth && height == floorOutputHeight) return;
             floorOutputWidth = width;
             floorOutputHeight = height;
 
-            float referenceAspect = (float)floorDisplayResolution.x / floorDisplayResolution.y;
             float outputAspect = (float)width / height;
             Rect viewport = new Rect(0f, 0f, 1f, 1f);
-            if (outputAspect > referenceAspect)
+            if (fillFloorMonitor)
+            {
+                // The whole output is used; the camera keeps the layout's shape, so the picture (and the players'
+                // rings, which are world objects in it) is stretched over the monitor instead of boxed inside it.
+            }
+            else if (outputAspect > referenceAspect)
             {
                 viewport.width = referenceAspect / outputAspect;
                 viewport.x = (1f - viewport.width) * 0.5f;
@@ -450,6 +471,21 @@ namespace Fortal.Display
             Debug.Log($"[DisplayManager] Floor requested={floorDisplayResolution.x}x{floorDisplayResolution.y}, " +
                 $"rendering={width}x{height}, monitor={floor.systemWidth}x{floor.systemHeight}, " +
                 $"display={floorDisplayIndex}, displays={UnityEngine.Display.displays.Length}, viewport={viewport}", this);
+        }
+
+        private float nextFloorShapeCheck;
+
+        // Every camera that draws straight onto the floor output keeps the floor layout's shape, also one made later
+        // (an effect's overlay camera). Cameras that draw into a texture are left alone.
+        private void KeepFloorCamerasInShape(float referenceAspect)
+        {
+            if (Time.unscaledTime < nextFloorShapeCheck) return;
+            nextFloorShapeCheck = Time.unscaledTime + 0.5f;
+            foreach (Camera camera in Camera.allCameras)
+            {
+                if (camera == startupCamera || camera.targetTexture != null || camera.targetDisplay != floorDisplayIndex) continue;
+                if (Mathf.Abs(camera.aspect - referenceAspect) > 0.0005f) camera.aspect = referenceAspect;
+            }
         }
 
         [ContextMenu("Configure Camera And Canvas Outputs")]
@@ -496,7 +532,12 @@ namespace Fortal.Display
 
             if (floorDisplayIndex != DisplayOutput.FloorDisplayIndex)
             {
-                ActivateOutput(floorDisplayIndex, floorDisplayResolution, "Floor");
+                var outputs = UnityEngine.Display.displays;
+                bool known = floorDisplayIndex >= 1 && floorDisplayIndex < outputs.Length;
+                Vector2Int floorSize = known
+                    ? FloorOutputSize(outputs[floorDisplayIndex].systemWidth, outputs[floorDisplayIndex].systemHeight)
+                    : floorDisplayResolution;
+                ActivateOutput(floorDisplayIndex, floorSize, "Floor");
             }
             ActivateOutput(wallDisplayIndex, sideDisplayResolution, "Wall");
             if (!Application.isEditor && adminDisplayIndex >= 1 && adminDisplayIndex != DisplayOutput.RetiredKioskDisplayIndex)
